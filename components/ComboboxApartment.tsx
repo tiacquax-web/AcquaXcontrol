@@ -48,7 +48,11 @@ const SelectApartment = forwardRef<HTMLButtonElement, SelectApartmentProps>(
       enabled: !!blockId && !disabled, // Só habilita a busca quando há blockId e disabled é false
       withComplex,
       withBlock,
-      withCompany
+      withCompany,
+      // take alto: o padrão do hook é 10 e o dropdown ficava limitado aos
+      // 10 primeiros apartamentos do bloco (ex.: Novo Horizonte, bloco 1 com
+      // 115 unidades, escondia a unidade 3). A busca continua no servidor.
+      take: 5000
     })
     const [selectedId, setSelectedId] = useState<string | undefined>(apartment?.id)
 
