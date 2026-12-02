@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server"
 import { isSessionValid } from "@/lib/users"
-import { PrismaClient } from "@prisma/client"
+import prisma from "@/lib/prisma"
+import { randomUUID } from "crypto"
 import { createEmailJobsForDealershipReading } from "@/lib/services/filipeta-email-dispatcher"
 import { scheduleEmailQueueProcessing } from '@/lib/services/email-queue-trigger'
 
-const prisma = new PrismaClient()
+// Condomínios grandes podem ter muitas centenas de apartamentos; a geração
+// em lote (prefetch + createMany + updates paralelos) é rápida, mas damos
+// uma margem generosa de tempo de execução na Vercel para o pior caso.
+export const maxDuration = 120
 
 export async function POST(req: NextRequest): Promise<Response> {
     try {
@@ -41,12 +45,18 @@ export async function POST(req: NextRequest): Promise<Response> {
             }, { status: 404 })
         }
 
-        // Get all apartments in the complex
+        // Get all apartments in the complex.
+        // PERF: usamos o campo desnormalizado `complexId` do Apartment em vez de
+        // filtrar por `block: { complexId }` (relacional) — em MongoDB, um filtro
+        // relacional força um $lookup + varredura; o campo escalar usa o índice
+        // {complexId} diretamente. Mantemos o filtro antigo como fallback via OR
+        // para apartamentos legados que não tenham o campo desnormalizado preenchido.
         const apartments = await prisma.apartment.findMany({
             where: {
-                block: {
-                    complexId: complexId
-                }
+                OR: [
+                    { complexId: complexId },
+                    { block: { complexId: complexId } }
+                ]
             },
             include: {
                 block: true
@@ -59,12 +69,30 @@ export async function POST(req: NextRequest): Promise<Response> {
             }, { status: 404 })
         }
 
-        // Generate reports based on calculation method
-        const reports = []
-        
+        // ── PERF: pré-busca em lote dos relatórios já existentes para este mês/ano/
+        // leitura, em vez de um findFirst por apartamento dentro do loop. Isso troca
+        // N consultas sequenciais por 1 única consulta indexada. ──────────────────
+        const apartmentIds = apartments.map(a => a.id)
+        const existingReports = await prisma.apartmentConsumptionReport.findMany({
+            where: {
+                apartmentId: { in: apartmentIds },
+                monthRef,
+                yearRef,
+                dealershipReadingId
+            }
+        })
+        const existingReportByApartmentId = new Map(existingReports.map(r => [r.apartmentId, r]))
+
+        // Calcula os valores de cada apartamento e separa em criações (em lote via
+        // createMany) e atualizações (em lote, paralelizadas em chunks).
+        const reportCreates: any[] = []
+        const reportUpdates: { id: string; data: any }[] = []
+        const createdApartmentIds: string[] = []
+        const updatedApartmentIds: string[] = []
+
         for (const apartment of apartments) {
             let calculatedValues
-            
+
             switch (calculationMethod) {
                 case 'proportional':
                     calculatedValues = calculateProportionalValues(apartment, dealershipReading)
@@ -79,43 +107,74 @@ export async function POST(req: NextRequest): Promise<Response> {
                     calculatedValues = calculateProportionalValues(apartment, dealershipReading)
             }
 
-            // Check if report already exists
-            const existingReport = await prisma.apartmentConsumptionReport.findFirst({
-                where: {
-                    apartmentId: apartment.id,
-                    monthRef,
-                    yearRef,
-                    dealershipReadingId
-                }
-            })
+            const existingReport = existingReportByApartmentId.get(apartment.id)
 
             if (existingReport) {
-                // Update existing report
-                const updatedReport = await prisma.apartmentConsumptionReport.update({
-                    where: { id: existingReport.id },
+                reportUpdates.push({
+                    id: existingReport.id,
                     data: {
                         ...calculatedValues,
                         updatedByUserId: userId,
                         updatedAt: new Date()
                     }
                 })
-                reports.push(updatedReport)
+                updatedApartmentIds.push(apartment.id)
             } else {
-                // Create new report
-                const newReport = await prisma.apartmentConsumptionReport.create({
-                    data: {
-                        ...calculatedValues,
-                        apartmentId: apartment.id,
-                        monthRef,
-                        yearRef,
-                        dealershipReadingId,
-                        createdByUserId: userId,
-                        createdAt: new Date()
-                    }
+                reportCreates.push({
+                    id: randomUUID(),
+                    ...calculatedValues,
+                    apartmentId: apartment.id,
+                    // Campos desnormalizados (mesmo padrão usado em combined-import)
+                    blockId: apartment.blockId,
+                    complexId: apartment.complexId ?? apartment.block?.complexId ?? complexId,
+                    companyId: apartment.companyId ?? apartment.block?.companyId ?? null,
+                    monthRef,
+                    yearRef,
+                    dealershipReadingId,
+                    createdByUserId: userId,
+                    createdAt: new Date()
                 })
-                reports.push(newReport)
+                createdApartmentIds.push(apartment.id)
             }
         }
+
+        // ===== EXECUTAR ESCRITAS EM LOTE =====
+        let reportsCreatedCount = 0
+        if (reportCreates.length > 0) {
+            const createResult = await prisma.apartmentConsumptionReport.createMany({
+                data: reportCreates
+            })
+            reportsCreatedCount = createResult.count
+        }
+
+        // Updates não têm createMany equivalente no Prisma, então paralelizamos
+        // em lotes (chunks) para não abrir centenas de conexões simultâneas.
+        const UPDATE_BATCH_SIZE = 50
+        let reportsUpdatedCount = 0
+        for (let i = 0; i < reportUpdates.length; i += UPDATE_BATCH_SIZE) {
+            const batch = reportUpdates.slice(i, i + UPDATE_BATCH_SIZE)
+            const results = await Promise.allSettled(
+                batch.map(upd => prisma.apartmentConsumptionReport.update({
+                    where: { id: upd.id },
+                    data: upd.data
+                }))
+            )
+            reportsUpdatedCount += results.filter(r => r.status === 'fulfilled').length
+        }
+
+        // Para manter o retorno compatível (lista de relatórios gerados/atualizados),
+        // buscamos os registros finais em uma única query em lote.
+        const allTouchedIds = [...createdApartmentIds, ...updatedApartmentIds]
+        const reports = allTouchedIds.length > 0
+            ? await prisma.apartmentConsumptionReport.findMany({
+                where: {
+                    apartmentId: { in: allTouchedIds },
+                    monthRef,
+                    yearRef,
+                    dealershipReadingId
+                }
+            })
+            : []
 
         // ── Trigger: criar EmailJobs para envio automático de filipetas ────────────
         if (dealershipReadingId) {
@@ -131,7 +190,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
         return NextResponse.json({ 
             success: true, 
-            message: `${reports.length} relatórios gerados com sucesso`,
+            message: `${reportsCreatedCount + reportsUpdatedCount} relatórios gerados com sucesso`,
             reports 
         })
 
