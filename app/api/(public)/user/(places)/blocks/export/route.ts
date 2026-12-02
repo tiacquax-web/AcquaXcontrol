@@ -27,6 +27,10 @@ export async function POST(req: NextRequest): Promise<Response> {
         if (complexId) where.complexId = complexId;
         if (blockIds.length > 0) where.id = { in: blockIds };
 
+        // PERF: orderBy relacional (complex.socialName) força $lookup + $sort em
+        // memória no Mongo antes de devolver qualquer linha — ordenamos em memória
+        // depois de buscar para evitar o mesmo travamento visto na exportação de
+        // Medidores e Apartamentos.
         const blocks = await prisma.block.findMany({
             where,
             select: {
@@ -37,10 +41,15 @@ export async function POST(req: NextRequest): Promise<Response> {
                 complex: { select: { socialName: true } },
                 _count: { select: { apartments: true } }
             },
-            orderBy: [{ complex: { socialName: 'asc' } }, { name: 'asc' }],
         });
 
         if (blocks.length === 0) return NextResponse.json({ error: 'Nenhum bloco encontrado' }, { status: 404 });
+
+        const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+        blocks.sort((a, b) => {
+            const c1 = collator.compare(a.complex?.socialName || '', b.complex?.socialName || '');
+            return c1 !== 0 ? c1 : collator.compare(a.name || '', b.name || '');
+        });
 
         const exportData = blocks.map(b => ({
             'Nome do Bloco': b.name || '',

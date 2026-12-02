@@ -32,6 +32,13 @@ export async function POST(req: NextRequest): Promise<Response> {
         }
         if (meterIds.length > 0) where.id = { in: meterIds };
 
+        // PERF: ordenar por relação aninhada (apartment.block.complex.socialName) no
+        // Mongo força um $lookup + $sort em memória sobre TODO o resultado antes de
+        // paginar, o que deixava este export (chamado pelo botão "Exportar" de
+        // Medidores) extremamente lento/eterno em bases grandes. Buscamos sem orderBy
+        // relacional (ordem natural, rápida) e ordenamos em memória depois — o volume
+        // já está limitado a 50k linhas, então o sort em JS é desprezível perto do
+        // tempo que o Mongo gastava no $lookup+$sort.
         const meters = await prisma.meter.findMany({
             where,
             select: {
@@ -50,11 +57,18 @@ export async function POST(req: NextRequest): Promise<Response> {
                 },
                 typeMeter: { select: { name: true } },
             },
-            orderBy: [{ apartment: { block: { complex: { socialName: 'asc' } } } }, { register: 'asc' }],
             take: 50000,
         });
 
         if (meters.length === 0) return NextResponse.json({ error: 'Nenhum medidor encontrado' }, { status: 404 });
+
+        const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+        meters.sort((a, b) => {
+            const sa = a.apartment?.block?.complex?.socialName || '';
+            const sb = b.apartment?.block?.complex?.socialName || '';
+            const c = collator.compare(sa, sb);
+            return c !== 0 ? c : collator.compare(a.register || '', b.register || '');
+        });
 
         const exportData = meters.map(m => ({
             'Chassi/Registro': m.register || '',

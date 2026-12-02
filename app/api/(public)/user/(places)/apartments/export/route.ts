@@ -26,6 +26,10 @@ export async function POST(req: NextRequest): Promise<Response> {
         else if (complexId) where.complexId = complexId;
         if (apartmentIds.length > 0) where.id = { in: apartmentIds };
 
+        // PERF: orderBy em relação aninhada (block.complex.socialName) força
+        // $lookup + $sort em memória no Mongo sobre todo o resultado antes de
+        // retornar — deixava a exportação de Apartamentos extremamente lenta em
+        // bases grandes. Buscamos sem orderBy relacional e ordenamos em memória.
         const apartments = await prisma.apartment.findMany({
             where,
             select: {
@@ -36,10 +40,18 @@ export async function POST(req: NextRequest): Promise<Response> {
                 block: { select: { name: true, complex: { select: { socialName: true } } } },
                 _count: { select: { meters: true } }
             },
-            orderBy: [{ block: { complex: { socialName: 'asc' } } }, { block: { name: 'asc' } }, { name: 'asc' }],
         });
 
         if (apartments.length === 0) return NextResponse.json({ error: 'Nenhum apartamento encontrado' }, { status: 404 });
+
+        const collator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' });
+        apartments.sort((a, b) => {
+            const c1 = collator.compare(a.block?.complex?.socialName || '', b.block?.complex?.socialName || '');
+            if (c1 !== 0) return c1;
+            const c2 = collator.compare(a.block?.name || '', b.block?.name || '');
+            if (c2 !== 0) return c2;
+            return collator.compare(a.name || '', b.name || '');
+        });
 
         const exportData = apartments.map(a => ({
             'Apartamento': a.name || '',
