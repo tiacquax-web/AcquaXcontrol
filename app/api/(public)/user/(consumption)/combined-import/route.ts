@@ -1,5 +1,5 @@
 import { utilityFromText } from '@/lib/utility-types';
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import prisma from "@/lib/prisma";
 import { validateUserSession } from "@/lib/users";
 import { CombinedImportService } from "@/lib/services/combined-import-service";
@@ -669,16 +669,20 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     console.log(`[IMPORT] Step 8: All writes done — readings: ${result.readingsCreated}, reports created: ${result.reportsCreated}, reports updated: ${result.reportsUpdated}`);
     // ── Trigger: criar EmailJobs para envio automático de filipetas ────────────
-    // Aguardar a gravação da fila. Em funções serverless, tarefas fire-and-forget
-    // podem ser encerradas assim que a resposta HTTP é devolvida.
+    // Roda depois da resposta via after() (waitUntil na Vercel: a função continua
+    // viva até terminar). Antes isso era aguardado dentro da requisição e, somado
+    // às gravações, estourava o timeout de 240s do navegador em planilhas grandes.
     if (dealershipReadingId && result.success) {
-      try {
-        const emailJobs = await createEmailJobsForDealershipReading(dealershipReadingId, userId);
-        console.log(`[Combined Import] EmailJobs criados: ${emailJobs.created}; pulados: ${emailJobs.skipped}`);
-      } catch (emailErr: any) {
-        console.error('[Combined Import] Erro ao criar EmailJobs:', emailErr?.message);
-        console.error(`[Combined Import] EmailJobs não preparados: ${emailErr?.message || 'desconhecido'}`);
-      }
+      after(async () => {
+        try {
+          console.time("⏱️ Create email jobs");
+          const emailJobs = await createEmailJobsForDealershipReading(dealershipReadingId, userId);
+          console.timeEnd("⏱️ Create email jobs");
+          console.log(`[Combined Import] EmailJobs criados: ${emailJobs.created}; pulados: ${emailJobs.skipped}`);
+        } catch (emailErr: any) {
+          console.error(`[Combined Import] EmailJobs não preparados: ${emailErr?.message || 'desconhecido'}`);
+        }
+      });
     }
 
     return NextResponse.json(result);

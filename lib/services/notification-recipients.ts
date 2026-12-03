@@ -74,6 +74,43 @@ export async function findApartmentRecipients(apartmentId: string): Promise<Noti
   return uniqueRecipients(assignments.map((assignment) => assignment.User));
 }
 
+/**
+ * Versão em lote de findApartmentRecipients: uma única consulta para vários
+ * apartamentos (evita N consultas sequenciais na criação de EmailJobs).
+ */
+export async function findApartmentRecipientsBatch(
+  apartmentIds: string[],
+): Promise<Map<string, NotificationRecipient[]>> {
+  const result = new Map<string, NotificationRecipient[]>();
+  const ids = Array.from(new Set(apartmentIds.filter(Boolean)));
+  if (ids.length === 0) return result;
+
+  const assignments = await prisma.roleAssignment.findMany({
+    where: {
+      contextId: { in: ids },
+      contextType: 'apartment',
+      deletedAt: null,
+    },
+    select: {
+      contextId: true,
+      User: {
+        select: { id: true, name: true, email: true, deletedAt: true },
+      },
+    },
+  });
+
+  const usersByApartment = new Map<string, Array<(typeof assignments)[number]['User']>>();
+  for (const assignment of assignments) {
+    const list = usersByApartment.get(assignment.contextId) ?? [];
+    list.push(assignment.User);
+    usersByApartment.set(assignment.contextId, list);
+  }
+  for (const id of ids) {
+    result.set(id, uniqueRecipients(usersByApartment.get(id) ?? []));
+  }
+  return result;
+}
+
 export function isExternalNotificationEmail(email: string): boolean {
   const normalized = email.trim().toLowerCase();
   if (!normalized || !normalized.includes('@')) return false;

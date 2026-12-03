@@ -6,7 +6,7 @@
  */
 
 import prisma from '@/lib/prisma';
-import { findApartmentRecipients } from '@/lib/services/notification-recipients';
+import { findApartmentRecipients, findApartmentRecipientsBatch } from '@/lib/services/notification-recipients';
 
 const BLOCKED_DOMAINS = [
   'acquaxdobrasil.com.br',
@@ -85,11 +85,20 @@ export async function createEmailJobsForDealershipReading(
   let created = 0;
   const jobBatch: any[] = [];
 
-  for (const report of reports) {
+  // Uma consulta só para os destinatários de todos os apartamentos (antes era
+  // uma consulta sequencial por relatório, o que somava minutos em importações grandes).
+  const pendingReports = reports.filter(
+    r => r.apartmentId && r.apartment && !existingReportIds.has(r.id),
+  );
+  const recipientsByApartment = await findApartmentRecipientsBatch(
+    pendingReports.map(r => r.apartmentId as string),
+  );
+
+  for (const report of pendingReports) {
     if (!report.apartmentId || !report.apartment) continue;
     if (existingReportIds.has(report.id)) continue;
 
-    const recipients = await findApartmentRecipients(report.apartmentId);
+    const recipients = recipientsByApartment.get(report.apartmentId) ?? [];
     const validRecipients = recipients.filter(r => r.email && !isBlockedEmailDomain(r.email));
 
     for (const recipient of validRecipients) {
