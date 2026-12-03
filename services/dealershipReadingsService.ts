@@ -1,3 +1,4 @@
+import type { UtilityKey } from "@/lib/utility-types"
 import { DealershipReading } from "@prisma/client";
 import axios from "axios";
 
@@ -18,7 +19,7 @@ interface GetDealershipReadingParams {
     id?: string;
     fromDate?: Date;
     toDate?: Date;
-    type?: 'water' | 'gas';
+    type?: UtilityKey;
 }
 
 export const getDealershipReadings = async ({ id, fromDate, toDate, withDealership, withCompany, companyId, complexId, dealershipId, monthRef, yearRef, search, take, skip, withComplex, type }: GetDealershipReadingParams): Promise<{ list: DealershipReading[], totalCount: number }> => {

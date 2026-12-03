@@ -90,8 +90,8 @@ export default function ComunicadoMorador() {
           </ul>
         </div>
         <Callout tone="tip" title="Água, gás e energia">
-          Use os botões <strong>Água</strong>, <strong>Gás</strong> e <strong>Energia</strong> no topo para alternar entre os tipos
-          de medição. As cores ajudam: azul = água, laranja = gás, amarelo = energia.
+          Use os botões <strong>Água Fria</strong>, <strong>Água Quente</strong>, <strong>Gás</strong> e <strong>Energia</strong> no topo para alternar entre os tipos
+          de medição. As cores ajudam: azul = água fria, vermelho = água quente, laranja = gás, amarelo = energia.
         </Callout>
         <Callout tone="info" title="Tem mais de uma unidade?">
           Se a sua conta estiver ligada a mais de um apartamento, aparecem botões no topo para escolher a unidade que
@@ -139,7 +139,7 @@ export default function ComunicadoMorador() {
         <Steps items={[
           <>No menu lateral, clique em <strong>Filipeta Medição</strong>.</>,
           <>Escolha o <strong>Mês de Referência</strong> desejado (por padrão, o mês atual).</>,
-          <>Selecione o <strong>Tipo de Medição</strong>: Água, Gás ou Energia.</>,
+          <>Selecione o <strong>Tipo de Medição</strong>: Água Fria, Água Quente, Gás ou Energia.</>,
           <>A sua unidade já vem selecionada automaticamente. A filipeta aparece em um cartão com a foto do medidor.</>,
           <>Para guardar ou enviar, clique em <strong>Imprimir filipetas</strong> e escolha <em>Salvar como PDF</em>.</>,
         ]} />
@@ -178,7 +178,7 @@ export default function ComunicadoMorador() {
         <Steps items={[
           <>No menu, clique em <strong>Levantamento</strong>.</>,
           <>Em <strong>De</strong> e <strong>Até</strong>, escolha o período (ex.: últimos 6 meses).</>,
-          <>Escolha o <strong>Tipo</strong> (Água, Gás ou Energia).</>,
+          <>Escolha o <strong>Tipo</strong> (Água Fria, Água Quente, Gás ou Energia).</>,
           <>Pronto: os cartões de cada mês e o gráfico aparecem na tela. Use <strong>Imprimir / Exportar</strong> para salvar em PDF.</>,
         ]} />
         <Callout tone="tip" title="Dica de leitura do gráfico">
@@ -301,7 +301,7 @@ export default function ComunicadoMorador() {
             <li className="flex gap-2"><Printer className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Botão <strong>Imprimir / Exportar</strong> salva qualquer tela em PDF.</li>
             <li className="flex gap-2"><Smartphone className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Todas as telas do morador funcionam bem no celular.</li>
             <li className="flex gap-2"><ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Você vê apenas os dados da sua própria unidade.</li>
-            <li className="flex gap-2"><Flame className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Não se esqueça de escolher o tipo certo: Água, Gás ou Energia.</li>
+            <li className="flex gap-2"><Flame className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Não se esqueça de escolher o tipo certo: Água Fria, Água Quente, Gás ou Energia.</li>
           </ul>
         </Callout>
       </Section>

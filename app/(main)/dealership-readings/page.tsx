@@ -1,5 +1,7 @@
 "use client"
 
+import { UtilityTypeBadge } from "@/components/UtilityTypeBadge"
+import { UTILITY_KEYS, UTILITY_LABELS, type UtilityKey } from "@/lib/utility-types"
 import { Building, Building2, BuildingIcon, BuildingIcon as Buildings, ChevronDown, ChevronRight, Download, Eye, Filter, House, HousePlus, Plus, Flame, Droplets, GaugeCircle } from "lucide-react"
 import { useState, useEffect } from "react"
 import { Company, PermissionableEntity, type Block, type Complex } from "@prisma/client"
@@ -40,7 +42,7 @@ export default function ReadingsPage() {
 
     const [searchType, setSearchType] = useState<'Cards' | 'Table'>('Table')
     const [dateRange, setDateRange] = useState({ from: sixtyDaysAgo, to: new Date() })
-    const [utilityType, setUtilityType] = useState<'all' | 'water' | 'gas' | 'energy'>('all')
+    const [utilityType, setUtilityType] = useState<'all' | UtilityKey>('all')
 
     const [filters, setFilters] = useState<{ company: Company | undefined, complex: Complex | undefined; block: Block | undefined, take: number, skip: number }>({ company: undefined, complex: undefined, block: undefined, take: 10, skip: 0 })
     const { company: selectedCompany, complex: selectedComplex, block: selectedBlock } = filters
@@ -89,7 +91,7 @@ export default function ReadingsPage() {
         fromDate: dateRange.from,
         toDate: dateRange.to,
         take: 10,
-        type: (utilityType === 'all' ? undefined : utilityType) as 'water' | 'gas' | undefined,
+        type: utilityType === 'all' ? undefined : utilityType,
     })
 
     const setSelectedCompany = (company: Company | undefined) => {
@@ -131,15 +133,15 @@ export default function ReadingsPage() {
     const TypeFilter = (
         <div className="flex items-center space-x-2">
             <Filter className="h-5 w-5 text-muted-foreground" />
-            <Select value={utilityType} onValueChange={(v: 'all' | 'water' | 'gas' | 'energy') => setUtilityType(v)}>
+            <Select value={utilityType} onValueChange={(v: 'all' | UtilityKey) => setUtilityType(v)}>
                 <SelectTrigger className="w-[140px]">
                     <SelectValue placeholder="Tipo" />
                 </SelectTrigger>
                 <SelectContent>
                     <SelectItem value="all">Todos</SelectItem>
-                    <SelectItem value="water">Água</SelectItem>
-                    <SelectItem value="gas">Gás</SelectItem>
-                    <SelectItem value="energy">Energia</SelectItem>
+                    {UTILITY_KEYS.map(key => (
+                        <SelectItem key={key} value={key}>{UTILITY_LABELS[key]}</SelectItem>
+                    ))}
                 </SelectContent>
             </Select>
         </div>
@@ -212,15 +214,7 @@ export default function ReadingsPage() {
                                                     <TableCell>{reading.monthRef}</TableCell>
                                                     <TableCell>{reading.complex?.socialName || reading.complex?.aliasName || '-'}</TableCell>
                                                     <TableCell>
-                                                        {reading.type === 'water' ? (
-                                                            <Badge variant="secondary" className="gap-1"><Droplets className="h-3 w-3" /> Água</Badge>
-                                                        ) : reading.type === 'gas' ? (
-                                                            <Badge variant="secondary" className="gap-1"><Flame className="h-3 w-3" /> Gás</Badge>
-                                                        ) : reading.type === 'energy' ? (
-                                                            <Badge variant="secondary" className="gap-1 text-yellow-600 border-yellow-200 bg-yellow-50"><GaugeCircle className="h-3 w-3" /> Energia</Badge>
-                                                        ) : (
-                                                            <Badge variant="outline">-</Badge>
-                                                        )}
+                                                        <UtilityTypeBadge type={reading.type} />
                                                     </TableCell>
                                                     <TableCell>{reading.readingDate ? new Date(reading.readingDate).toLocaleDateString('pt-BR') : '-'}</TableCell>
                                                     <TableCell>{reading.readingDateNext ? new Date(reading.readingDateNext).toLocaleDateString('pt-BR') : '-'}</TableCell>

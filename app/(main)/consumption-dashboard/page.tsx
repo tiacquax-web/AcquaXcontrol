@@ -1,5 +1,6 @@
 'use client';
 
+import { UTILITY_KEYS, UTILITY_VALUE_LABELS, toUtilityKey } from '@/lib/utility-types';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, CalendarRange, ChevronDown, DollarSign, DoorClosed, Droplets, Loader2, RefreshCw, TrendingUp } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -113,7 +114,7 @@ export default function ConsumptionDashboardPage() {
   const [start, setStart] = useState(`${new Date().getFullYear()}-01`);
   const [end, setEnd] = useState(currentMonth());
   const [utilityType, setUtilityType] = useState('water');
-  const utilityLabel = utilityType === 'gas' ? 'Gás' : utilityType === 'energy' ? 'Energia' : 'Água/Esgoto';
+  const utilityLabel = UTILITY_VALUE_LABELS[toUtilityKey(utilityType)];
   const [selectedMetrics, setSelectedMetrics] = useState<MetricKey[]>(['averageConsumption', 'comparison', 'commonAreaCost']);
   const [data, setData] = useState<AnalysisResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -312,9 +313,9 @@ export default function ConsumptionDashboardPage() {
             <Select value={utilityType} onValueChange={setUtilityType}>
               <SelectTrigger><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="water">Água / Esgoto</SelectItem>
-                <SelectItem value="gas">Gás</SelectItem>
-                <SelectItem value="energy">Energia</SelectItem>
+                {UTILITY_KEYS.map(key => (
+                  <SelectItem key={key} value={key}>{UTILITY_VALUE_LABELS[key]}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

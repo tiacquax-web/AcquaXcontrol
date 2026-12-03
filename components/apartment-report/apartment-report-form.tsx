@@ -1,5 +1,6 @@
 "use client"
 
+import { UTILITY_LABELS } from "@/lib/utility-types"
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
@@ -155,12 +156,21 @@ export function ApartmentReportForm({ mode, report, onSuccess }: ApartmentReport
                         {report.DealershipReading?.type === "water" ? (
                             <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
                                 <Droplet className="h-3 w-3 mr-1" />
-                                Água
+                                {UTILITY_LABELS.water}
+                            </Badge>
+                        ) : report.DealershipReading?.type === "hot_water" ? (
+                            <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
+                                <Droplet className="h-3 w-3 mr-1" />
+                                {UTILITY_LABELS.hot_water}
                             </Badge>
                         ) : report.DealershipReading?.type === "gas" ? (
                             <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200">
                                 <Flame className="h-3 w-3 mr-1" />
-                                Gás
+                                {UTILITY_LABELS.gas}
+                            </Badge>
+                        ) : report.DealershipReading?.type === "energy" ? (
+                            <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">
+                                {UTILITY_LABELS.energy}
                             </Badge>
                         ) : (
                             <Badge variant="outline" className="bg-gray-50 text-gray-700 border-gray-200">

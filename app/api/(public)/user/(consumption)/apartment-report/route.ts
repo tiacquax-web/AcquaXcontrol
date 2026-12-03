@@ -1,3 +1,4 @@
+import { isUtilityKey } from "@/lib/utility-types"
 import { cleanEntityBody } from "@/lib/prisma"
 import { createEntity, deleteEntity, getEntityListData, updateEntityData } from "@/lib/userData"
 import { isSessionValid, validateUserSession } from "@/lib/users"
@@ -23,7 +24,7 @@ function getQueryParams(req: NextRequest) {
     const withLastReading = req.nextUrl.searchParams.get('include_last_reading') || undefined
     const startDate = req.nextUrl.searchParams.get('start_date') || undefined
     const endDate = req.nextUrl.searchParams.get('end_date') || undefined
-    const utilityType = req.nextUrl.searchParams.get('utility_type') || undefined // 'water' | 'gas'
+    const utilityType = req.nextUrl.searchParams.get('utility_type') || undefined // 'water' (água fria) | 'hot_water' | 'gas' | 'energy'
 
     // query params - default
     const search = req.nextUrl.searchParams.get('search') || undefined
@@ -123,7 +124,7 @@ export async function GET(req: NextRequest): Promise<Response> {
                     lte: endDate ? endDate.slice(0, 10) : undefined
                 }
             } : undefined,
-            utilityType: utilityType && (utilityType === 'water' || utilityType === 'gas') ? utilityType as DealershipType : undefined,
+            utilityType: isUtilityKey(utilityType) ? utilityType as DealershipType : undefined,
         }
 
         console.warn("#WHERE - ", JSON.stringify(where, null, 2))
@@ -157,7 +158,7 @@ export async function POST(req: NextRequest): Promise<Response> {
 
         // Define utility type: explicit param wins, else infer from dealershipReading
         let resolvedUtilityType: DealershipType | undefined = undefined;
-        if (body.utilityType && (body.utilityType === 'water' || body.utilityType === 'gas' || body.utilityType === 'energy')) {
+        if (isUtilityKey(body.utilityType)) {
             resolvedUtilityType = body.utilityType as DealershipType;
         } else if (body.dealershipReadingId) {
             const dr = await prisma.dealershipReading.findUnique({ where: { id: body.dealershipReadingId }, select: { type: true } });

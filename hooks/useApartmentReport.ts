@@ -1,5 +1,6 @@
 "use client";
 
+import type { UtilityKey } from "@/lib/utility-types"
 import { useState, useEffect } from "react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { getApartmentReports, createApartmentReport as createApartmentReportService, updateApartmentReport as updateApartmentReportService, deleteApartmentReport as deleteApartmentReportService } from "@/services/apartmentReportsService";
@@ -27,7 +28,7 @@ interface useApartmentReportsProps {
     id?: string;
     orderBy?: string;
     orderByDirection?: 'asc' | 'desc';
-    utilityType?: 'water' | 'gas';
+    utilityType?: UtilityKey;
 }
 
 export const useApartmentsReports = ({ id, fromDate, toDate, withReadingDate, withTotalDays, withMeters, dealershipReadingId, withApartment, complexId, blockId, apartmentId, search, take = 10, skip = 0, activeSearch = true, withMetersCount, orderBy = 'apartment.name', orderByDirection = 'asc', utilityType }: useApartmentReportsProps) => {

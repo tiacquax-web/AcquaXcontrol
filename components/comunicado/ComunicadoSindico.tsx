@@ -116,7 +116,7 @@ export default function ComunicadoSindico() {
         <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm">Como consultar as filipetas do condomínio</p>
         <Steps items={[
           <>No menu, clique em <strong>Filipeta Medição</strong>.</>,
-          <>Escolha o <strong>Mês de Referência</strong> e o <strong>Tipo de Medição</strong> (Água, Gás ou Energia).</>,
+          <>Escolha o <strong>Mês de Referência</strong> e o <strong>Tipo de Medição</strong> (Água Fria, Água Quente, Gás ou Energia).</>,
           <>Selecione o <strong>Condomínio</strong>. Se quiser, refine por <strong>Bloco</strong> e <strong>Apartamento</strong>.</>,
           <>Use a <strong>Busca</strong> para localizar rapidamente uma unidade pelo bloco ou número.</>,
           <>Para gerar o PDF, clique em <strong>Imprimir filipetas</strong> e escolha <em>Salvar como PDF</em>.</>,
@@ -163,7 +163,7 @@ export default function ComunicadoSindico() {
         <Steps items={[
           <>No menu, clique em <strong>Levantamento</strong>.</>,
           <>Em <strong>De</strong> e <strong>Até</strong>, selecione o período desejado.</>,
-          <>Escolha o <strong>Tipo</strong> (Água, Gás ou Energia) e o <strong>Condomínio</strong>.</>,
+          <>Escolha o <strong>Tipo</strong> (Água Fria, Água Quente, Gás ou Energia) e o <strong>Condomínio</strong>.</>,
           <>Use <strong>Bloco</strong>, <strong>Apartamento</strong> e a <strong>Busca rápida</strong> para focar em um grupo.</>,
           <>Clique numa linha para ver os detalhes completos e use <strong>Imprimir / Exportar</strong> para salvar em PDF (A4 paisagem).</>,
         ]} />
@@ -319,7 +319,7 @@ export default function ComunicadoSindico() {
           <ul className="space-y-1 mt-1">
             <li className="flex gap-2"><Printer className="w-3.5 h-3.5 mt-0.5 shrink-0" /> <strong>Imprimir / Exportar</strong> salva Filipeta e Levantamento em PDF.</li>
             <li className="flex gap-2"><ClipboardList className="w-3.5 h-3.5 mt-0.5 shrink-0" /> O Levantamento exporta em <strong>A4 paisagem</strong>, ideal para reuniões.</li>
-            <li className="flex gap-2"><Droplets className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Sempre confirme o <strong>tipo</strong> escolhido: Água, Gás ou Energia.</li>
+            <li className="flex gap-2"><Droplets className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Sempre confirme o <strong>tipo</strong> escolhido: Água Fria, Água Quente, Gás ou Energia.</li>
             <li className="flex gap-2"><ShieldCheck className="w-3.5 h-3.5 mt-0.5 shrink-0" /> Você vê apenas os condomínios sob sua responsabilidade.</li>
           </ul>
         </Callout>

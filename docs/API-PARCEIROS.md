@@ -263,7 +263,7 @@ Opcionais: `apartment_id`, `complex_id`, `take` (máx. 200), `skip`.
 | `sewageCost` | Valor do esgoto |
 | `partial` | Rateio de área comum da unidade |
 | `kiteCarConsumption` / `kiteCarCost` | Carro-pipa (m³ e R$) quando houver |
-| `utilityType` | `water`, `gas` ou `energy` |
+| `utilityType` | `water` (água fria), `hot_water` (água quente), `gas` ou `energy` |
 | `totalUnit` | Total a pagar pela unidade |
 
 ### 4.8 `GET /api/v1/users` — usuários

@@ -403,7 +403,7 @@ export function sanitizeImageUrl(url: string | null | undefined): string {
  * (components/dealership-reading/apartment-report-row.tsx), tratada como fonte
  * da verdade:
  *
- *   água   → consumo: consumption          | valor: totalUnit
+ *   água fria/água quente → consumo: consumption | valor: totalUnit
  *   gás    → consumo: consumptionGasValue  | valor: totalGasValue
  *   energia→ consumo: consumption          | valor: consumptionEnergyValue
  *            (sim, NÃO é totalEnergyValue, apesar do nome sugerir isso)
@@ -432,7 +432,7 @@ export function getUtilityConsumption(
     // Import inconsistente: usa a coluna de gás só quando ela tem valor
     return gas != null && gas !== 0 ? gas : generic;
   }
-  // água e energia usam o mesmo campo "consumption"
+  // água fria, água quente e energia usam o mesmo campo "consumption"
   return generic;
 }
 

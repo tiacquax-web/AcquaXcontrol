@@ -16,9 +16,8 @@ import { useRolePreview } from '@/contexts/RolePreviewContext';
 import SelectComplex from '@/components/ComboboxComplex';
 import SelectBlock from '@/components/ComboboxBlock';
 import SelectApartment from '@/components/ComboboxApartment';
-import { UTILITY_ACCENTS, type UtilityKey } from '@/lib/utility-colors';
-
-const UTILITY_LABELS: Record<UtilityKey, string> = { water: 'Água', gas: 'Gás', energy: 'Energia' };
+import { UTILITY_ACCENTS } from '@/lib/utility-colors';
+import { UTILITY_KEYS, UTILITY_LABELS, isUtilityKey, type UtilityKey } from '@/lib/utility-types';
 
 // Build list of months: current month backwards 24 months
 function buildMonthOptions() {
@@ -59,8 +58,8 @@ export default function MeterReportPage() {
   const [selectedApartmentObj, setSelectedApartmentObj] = useState<any>(null);
 
   // Selected utility type
-  const [selectedUtility, setSelectedUtility] = useState<'water' | 'gas' | 'energy'>('water');
-  // Mesma paleta do Levantamento: água = azul, gás = laranja, energia = verde (tons foscos)
+  const [selectedUtility, setSelectedUtility] = useState<UtilityKey>('water');
+  // Mesma paleta do Levantamento: água fria = azul, água quente = vermelho, gás = laranja, energia = verde (tons foscos)
   const accent = UTILITY_ACCENTS[selectedUtility];
 
   // Search text for filtering by apartment/block (admin/sindico only)
@@ -112,7 +111,7 @@ export default function MeterReportPage() {
     const apartmentId = params.get('apartmentId');
     if (apartmentId) setSelectedApartmentId(apartmentId);
     const utility = params.get('utility');
-    if (utility === 'water' || utility === 'gas' || utility === 'energy') setSelectedUtility(utility as any);
+    if (isUtilityKey(utility)) setSelectedUtility(utility);
     deepLinkAplicado.current = true;
   }, [contextLoading]);
 
@@ -230,8 +229,8 @@ export default function MeterReportPage() {
         {/* Tipo de Medição — chips com as cores do tipo (iguais ao Levantamento) */}
         <div className="flex flex-col gap-1">
           <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tipo de Medição</label>
-          <div className="flex gap-1.5">
-            {(Object.keys(UTILITY_ACCENTS) as UtilityKey[]).map(key => {
+          <div className="flex flex-wrap gap-1.5">
+            {UTILITY_KEYS.map(key => {
               const opt = UTILITY_ACCENTS[key];
               const active = selectedUtility === key;
               return (

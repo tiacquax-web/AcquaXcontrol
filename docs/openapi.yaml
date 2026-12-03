@@ -664,7 +664,7 @@ components:
         partial: { type: number, description: "Rateio de área comum (BRL)" }
         kiteCarConsumption: { type: number }
         kiteCarCost: { type: number }
-        utilityType: { type: string, enum: [water, gas, energy] }
+        utilityType: { type: string, enum: [water, hot_water, gas, energy], description: "water = Água Fria, hot_water = Água Quente" }
         totalUnit: { type: number, description: "Total a pagar pela unidade (BRL)" }
         apartmentId: { type: string, format: uuid }
         blockId: { type: string, format: uuid, nullable: true }
