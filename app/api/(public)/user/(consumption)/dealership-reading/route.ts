@@ -1,3 +1,4 @@
+import { isUtilityKey } from "@/lib/utility-types"
 import { cleanEntityBody } from "@/lib/prisma"
 import { createEntity, deleteEntity, getEntityListData, updateEntityData } from "@/lib/userData"
 import { isSessionValid, validateUserSession } from "@/lib/users"
@@ -18,7 +19,7 @@ function getQueryParams(req: NextRequest) {
     const dealershipReadingId = req.nextUrl.searchParams.get('id') || undefined
     const startDate = req.nextUrl.searchParams.get('start_date') || undefined
     const endDate = req.nextUrl.searchParams.get('end_date') || undefined
-    const type = req.nextUrl.searchParams.get('type') || undefined // 'water' | 'gas' | 'energy'
+    const type = req.nextUrl.searchParams.get('type') || undefined // 'water' (água fria) | 'hot_water' | 'gas' | 'energy'
 
     // query params - default
     const search = req.nextUrl.searchParams.get('search') || undefined
@@ -77,7 +78,7 @@ export async function GET(req: NextRequest): Promise<Response> {
                 gte: startDate ? startDate.slice(0, 10) : undefined,
                 lte: endDate ? endDate.slice(0, 10) : undefined
             } : undefined,
-            type: type && (type === 'water' || type === 'gas' || type === 'energy') ? type : undefined,
+            type: isUtilityKey(type) ? type : undefined,
         }
 
         // get apartment consumption report

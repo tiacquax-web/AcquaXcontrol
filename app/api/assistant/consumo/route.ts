@@ -11,6 +11,7 @@
  * ESCOPO: nunca recebe ids do cliente. O escopo sai das permissões do próprio
  * usuário (mesma regra da tela), então morador vê só a própria unidade.
  */
+import { UTILITY_KEYS, utilityFromText } from '@/lib/utility-types';
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { isSessionValid } from '@/lib/users';
@@ -197,7 +198,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       ...escopo,
       ...(complexId ? { complexId } : {}),
       ...(apartmentIds ? { apartmentId: { in: apartmentIds } } : {}),
-      ...(tipo === 'water' || tipo === 'gas' || tipo === 'energy' ? { utilityType: tipo as any } : {}),
+      ...(utilityFromText(tipo) ? { utilityType: utilityFromText(tipo) as any } : {}),
     };
 
     // Modo "unidades sem leitura": lista as unidades do condomínio sem relatório na competência.
@@ -288,7 +289,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     const periodo = competencias.map(c => {
       const chave = `${c.mes}/${c.ano}`;
       const tarifa = tarifaPorCompetencia.get(chave) || { tarifa: null, valorConta: 0 };
-      const tipos = ['water', 'gas', 'energy']
+      const tipos = [...UTILITY_KEYS]
         .map(t => {
           const dado = porMesTipo.get(`${chave}|${t}`);
           if (!dado || dado.unidades.size === 0) return null;

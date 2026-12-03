@@ -1,5 +1,6 @@
 "use client"
 
+import { UtilityTypeBadge } from "@/components/UtilityTypeBadge"
 import { useState } from "react"
 import { TableCell, TableRow } from "./ui/table"
 import { Checkbox } from "./ui/checkbox"
@@ -92,13 +93,7 @@ export function ReportTableRow({
                 <TableCell>{report.yearRef}</TableCell>
                 <TableCell>{report.monthRef}</TableCell>
                 <TableCell>
-                    {reportType === 'water' ? (
-                        <Badge variant="secondary" className="gap-1"><Droplets className="h-3 w-3" /> Água</Badge>
-                    ) : reportType === 'gas' ? (
-                        <Badge variant="secondary" className="gap-1"><Flame className="h-3 w-3" /> Gás</Badge>
-                    ) : (
-                        <Badge variant="outline">-</Badge>
-                    )}
+                    <UtilityTypeBadge type={reportType} />
                 </TableCell>
                 <TableCell className="w-[100px]">
                     <div className="flex space-x-1">

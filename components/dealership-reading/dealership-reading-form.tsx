@@ -28,6 +28,7 @@ import { ApartmentReportsSection } from "./apartment-reports-section"
 import type { DealershipReading, DealershipType } from "@prisma/client"
 import { useComplexes } from "@/hooks/useComplexes"
 import { DealershipReadingFull } from "@/types/fullTypes"
+import { UTILITY_KEYS, UTILITY_LABELS, utilityFromText, type UtilityKey } from "@/lib/utility-types"
 
 // Schema de validação do formulário
 const formSchema = z.object({
@@ -37,7 +38,7 @@ const formSchema = z.object({
   dealershipId: z.string({ required_error: "Selecione uma concessionária" }),
 
   // Tipo de concessionária
-  type: z.enum(["water", "gas", "energy"], { required_error: "Selecione o tipo de concessionária" }),
+  type: z.enum(["water", "hot_water", "gas", "energy"], { required_error: "Selecione o tipo de medição" }),
 
   // Datas
   readingDate: z.date({ required_error: "Informe a data da leitura" }),
@@ -260,37 +261,12 @@ export function DealershipReadingForm({ mode, initialData, id }: DealershipReadi
     form.setValue("totalValue", consumptionValue + sewageValue + diffCost)
   }
 
-  // Helper function to determine dealership type from service
-  const getDealershipTypeFromService = (service: string): "water" | "gas" | "energy" => {
+  // Determina o tipo de medição a partir do serviço da concessionária
+  // (água fria, água quente, gás ou energia). "água" sem qualificador = água fria.
+  const getDealershipTypeFromService = (service: string): UtilityKey => {
     const normalizedService = service.toLowerCase().trim()
-
-    // Check for energy-related terms
-    if (normalizedService.includes('energia') ||
-      normalizedService.includes('luz') ||
-      normalizedService.includes('eletrica') ||
-      normalizedService.includes('elétrica') ||
-      normalizedService.includes('energy') ||
-      normalizedService.includes('light')) {
-      return "energy"
-    }
-
-    // Check for water-related terms
-    if (normalizedService.includes('agua') ||
-      normalizedService.includes('água') ||
-      normalizedService.includes('water') /*||
-      normalizedService.includes('saneamento')*/) {
-      return "water"
-    }
-
-    // Check for gas-related terms
-    if (normalizedService.includes('gas') ||
-      normalizedService.includes('gás')/* ||
-      normalizedService.includes('natural')*/) {
-      return "gas"
-    }
-
-    // Default to water if unclear
-    return "water"
+    if (normalizedService.includes('luz') || normalizedService.includes('light')) return "energy"
+    return utilityFromText(service) ?? "water"
   }
 
   // Efeito para atualizar o valor total
@@ -444,37 +420,50 @@ export function DealershipReadingForm({ mode, initialData, id }: DealershipReadi
                       )}
                     />
 
-                    {/* Tipo de Concessionária - Sempre não editável */}
+                    {/* Tipo de Medição - preenchido pela concessionária, mas pode ser ajustado
+                        (ex.: água quente faturada pela mesma concessionária da água fria) */}
                     <FormField
                       control={form.control}
                       name="type"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Tipo de Concessionária</FormLabel>
-                          <FormControl>
-                            <div className="flex items-center h-10 px-3 border rounded-md bg-muted">
-                              {field.value === "water" ? (
-                                <div className="flex items-center gap-2">
-                                  <Droplet className="h-4 w-4 text-blue-500" />
-                                  <span>Água</span>
-                                </div>
-                              ) : field.value === "gas" ? (
-                                <div className="flex items-center gap-2">
-                                  <Flame className="h-4 w-4 text-orange-500" />
-                                  <span>Gás</span>
+                      render={({ field }) => {
+                        const renderType = (value: string) => (
+                          <div className="flex items-center gap-2">
+                            {value === "gas" ? (
+                              <Flame className="h-4 w-4 text-orange-500" />
+                            ) : value === "energy" ? (
+                              <GaugeCircle className="h-4 w-4 text-yellow-500" />
+                            ) : (
+                              <Droplet className={`h-4 w-4 ${value === "hot_water" ? "text-red-500" : "text-blue-500"}`} />
+                            )}
+                            <span>{UTILITY_LABELS[value as UtilityKey] ?? UTILITY_LABELS.water}</span>
+                          </div>
+                        )
+                        return (
+                          <FormItem>
+                            <FormLabel>Tipo de Medição</FormLabel>
+                            <FormControl>
+                              {isReadOnly ? (
+                                <div className="flex items-center h-10 px-3 border rounded-md bg-muted">
+                                  {renderType(field.value)}
                                 </div>
                               ) : (
-                                <div className="flex items-center gap-2">
-                                  <GaugeCircle className="h-4 w-4 text-yellow-500" />
-                                  <span>Energia</span>
-                                </div>
+                                <Select value={field.value} onValueChange={field.onChange}>
+                                  <SelectTrigger>
+                                    <SelectValue placeholder="Selecione o tipo" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {UTILITY_KEYS.map(key => (
+                                      <SelectItem key={key} value={key}>{renderType(key)}</SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
                               )}
-                            </div>
-                          </FormControl>
-                          <FormDescription>Determinado automaticamente pela concessionária selecionada</FormDescription>
-                          <FormMessage />
-                        </FormItem>
-                      )}
+                            </FormControl>
+                            <FormDescription>Preenchido automaticamente pela concessionária selecionada</FormDescription>
+                            <FormMessage />
+                          </FormItem>
+                        )
+                      }}
                     />
                   </div>
 

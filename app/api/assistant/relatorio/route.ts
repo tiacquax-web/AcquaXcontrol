@@ -7,6 +7,7 @@
  *
  * Escopo: o mesmo do usuário logado (nunca recebe permissionamento do cliente).
  */
+import { UTILITY_LABELS } from '@/lib/utility-types';
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { isSessionValid } from '@/lib/users';
@@ -157,7 +158,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     select: { coeficiente: true, totalValue: true },
   });
 
-  const tipoLabel: Record<string, string> = { water: 'Água', gas: 'Gás', energy: 'Energia' };
+  const tipoLabel: Record<string, string> = UTILITY_LABELS;
   const registros = linhas.map(l => {
     const { consumo, valor } = valores(l);
     return {

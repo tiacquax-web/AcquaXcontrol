@@ -33,6 +33,7 @@ export default function ApartmentModal({ isOpen, onClose, onSave, apartment }: A
         fraction: 0,
         counter: 0,
         consumptionGoalWater: 0,
+        consumptionGoalHotWater: 0,
         consumptionGoalGas: 0,
         consumptionGoalEnergy: 0,
         alertsEnabled: true,
@@ -53,6 +54,7 @@ export default function ApartmentModal({ isOpen, onClose, onSave, apartment }: A
             setFormData({
                 ...apartment,
                 consumptionGoalWater: (apartment as any).consumptionGoalWater || 0,
+                consumptionGoalHotWater: (apartment as any).consumptionGoalHotWater || 0,
                 consumptionGoalGas: (apartment as any).consumptionGoalGas || 0,
                 consumptionGoalEnergy: (apartment as any).consumptionGoalEnergy || 0,
                 alertsEnabled: (apartment as any).alertsEnabled ?? true,
@@ -76,6 +78,7 @@ export default function ApartmentModal({ isOpen, onClose, onSave, apartment }: A
                 fraction: 0,
                 counter: 0,
                 consumptionGoalWater: 0,
+                consumptionGoalHotWater: 0,
                 consumptionGoalGas: 0,
                 consumptionGoalEnergy: 0,
                 alertsEnabled: true,
@@ -285,9 +288,9 @@ export default function ApartmentModal({ isOpen, onClose, onSave, apartment }: A
                         <form onSubmit={handleSubmit}>
                             <div className="space-y-4">
                                 <h3 className="text-sm font-medium text-muted-foreground">Metas Mensais de Consumo</h3>
-                                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div className="space-y-2">
-                                        <Label htmlFor="consumptionGoalWater">Água (m³)</Label>
+                                        <Label htmlFor="consumptionGoalWater">Água Fria (m³)</Label>
                                         <Input
                                             id="consumptionGoalWater"
                                             name="consumptionGoalWater"
@@ -296,6 +299,18 @@ export default function ApartmentModal({ isOpen, onClose, onSave, apartment }: A
                                             value={formData.consumptionGoalWater || 0}
                                             onChange={handleChange}
                                             placeholder="Ex: 12.0"
+                                        />
+                                    </div>
+                                    <div className="space-y-2">
+                                        <Label htmlFor="consumptionGoalHotWater">Água Quente (m³)</Label>
+                                        <Input
+                                            id="consumptionGoalHotWater"
+                                            name="consumptionGoalHotWater"
+                                            type="number"
+                                            step="0.1"
+                                            value={formData.consumptionGoalHotWater || 0}
+                                            onChange={handleChange}
+                                            placeholder="Ex: 4.0"
                                         />
                                     </div>
                                     <div className="space-y-2">

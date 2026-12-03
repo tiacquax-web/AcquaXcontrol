@@ -1,3 +1,4 @@
+import { toUtilityKey, utilityLabel as utilityLabelOf, utilityUnit, type UtilityKey } from '../utility-types';
 import { format } from 'date-fns';
 import type { ConsumptionAnalysis } from './consumption-analysis';
 
@@ -54,12 +55,10 @@ function escapeHtml(value: unknown): string {
  * Antes existia uma única dica de água ('feche a torneira...'), que aparecia
  * também nos extratos de gás e energia. Cada tipo tem seu próprio texto.
  */
-type UtilityKind = 'water' | 'gas' | 'energy';
+type UtilityKind = UtilityKey;
 
 function utilityKind(utilityType?: string | null): UtilityKind {
-  if (utilityType === 'gas') return 'gas';
-  if (utilityType === 'energy') return 'energy';
-  return 'water';
+  return toUtilityKey(utilityType);
 }
 
 const ECONOMY_TIPS: Record<UtilityKind, {
@@ -75,6 +74,13 @@ const ECONOMY_TIPS: Record<UtilityKind, {
     reducaoForte: 'Excelente! Seu consumo de água reduziu bastante este mês. Continue mantendo esses bons hábitos.',
     reducao: 'Muito bem! Seu consumo de água diminuiu em relação ao mês anterior.',
     estavel: 'Dica: feche a torneira enquanto escova os dentes e ensaboa as mãos, e prefira banhos mais curtos para reduzir o desperdício de água.',
+  },
+  hot_water: {
+    aumentoForte: 'Seu consumo de água quente subiu significativamente. Verifique vazamentos em chuveiros, misturadores e torneiras de água quente, e se o aquecedor não está ligado sem necessidade.',
+    aumento: 'Seu consumo de água quente aumentou neste mês. Banhos mais longos costumam explicar boa parte da variação.',
+    reducaoForte: 'Excelente! Seu consumo de água quente reduziu bastante este mês. Continue mantendo esses bons hábitos.',
+    reducao: 'Muito bem! Seu consumo de água quente diminuiu em relação ao mês anterior.',
+    estavel: 'Dica: banhos mais curtos e usar a água quente apenas quando necessário economizam água e a energia/gás do aquecimento.',
   },
   gas: {
     aumentoForte: 'Seu consumo de gás subiu significativamente. Verifique vazamentos nas conexões e no flexível do fogão, se o regulador está em bom estado e se algum queimador está com chama amarela (sinal de queima incompleta).',
@@ -110,10 +116,8 @@ function generateEconomyTip(analysis?: ConsumptionAnalysis, utilityType?: string
 export function generateFilipetaEmail(data: FilipetaEmailData): { subject: string; html: string; text: string } {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://www.acquaxcontrol.com.br';
   const monthName = MONTH_NAMES[parseInt(data.monthRef, 10) - 1] || data.monthRef;
-  const isGas = data.utilityType === 'gas';
-  const isEnergy = data.utilityType === 'energy';
-  const utilityLabel = isEnergy ? 'Energia' : isGas ? 'Gás' : 'Água';
-  const unit = isEnergy ? 'kWh' : 'm³';
+  const utilityLabel = utilityLabelOf(data.utilityType);
+  const unit = utilityUnit(data.utilityType);
 
   const fmtCurrency = (v: number | null | undefined) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);

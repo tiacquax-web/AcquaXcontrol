@@ -176,7 +176,8 @@ function n2(v: any): number | null {
 function rotuloTipo(v: any): string | null {
   if (!v) return null;
   const mapa: Record<string, string> = {
-    water: 'Água', agua: 'Água', agua_esgoto: 'Água', sewage: 'Esgoto', esgoto: 'Esgoto',
+    water: 'Água Fria', agua: 'Água Fria', agua_esgoto: 'Água Fria', sewage: 'Esgoto', esgoto: 'Esgoto',
+    hot_water: 'Água Quente',
     gas: 'Gás', energy: 'Energia', energia: 'Energia', electricity: 'Energia',
   };
   return mapa[String(v).toLowerCase()] || String(v);
@@ -217,7 +218,7 @@ export const TOOL_DECLARATIONS: GeminiToolDeclaration[] = [
       properties: {
         mes: { type: 'NUMBER', description: 'Mês de referência, 1 a 12. Se o usuário não disse o mês, OMITA para usar a competência mais recente com leitura.' },
         ano: { type: 'NUMBER', description: 'Ano de referência. Se não foi dito, OMITA.' },
-        tipo: { type: 'STRING', description: 'Tipo de medição: Agua, Esgoto, Gas ou Energia (padrão: Agua)' },
+        tipo: { type: 'STRING', description: 'Tipo de medição: Agua Fria, Agua Quente, Esgoto, Gas ou Energia (padrão: Agua Fria)' },
         condominio: { type: 'STRING', description: 'Somente para administrador/síndico: nome (ou parte) do condomínio' },
         unidade: { type: 'STRING', description: 'Somente para administrador/síndico: nome da unidade, ex.: 94' },
         bloco: { type: 'STRING', description: 'Somente para administrador/síndico: bloco da unidade, ex.: 2' },
@@ -233,7 +234,7 @@ export const TOOL_DECLARATIONS: GeminiToolDeclaration[] = [
       type: 'OBJECT',
       properties: {
         meses: { type: 'NUMBER', description: 'Quantidade de meses para trás (1 a 24). Padrão 12.' },
-        tipo: { type: 'STRING', description: 'Tipo de medição: Agua, Esgoto, Gas ou Energia (padrão: Agua)' },
+        tipo: { type: 'STRING', description: 'Tipo de medição: Agua Fria, Agua Quente, Esgoto, Gas ou Energia (padrão: Agua Fria)' },
         condominio: { type: 'STRING', description: 'Somente para administrador/síndico: nome (ou parte) do condomínio' },
         unidade: { type: 'STRING', description: 'Somente para administrador/síndico: nome da unidade' },
         bloco: { type: 'STRING', description: 'Somente para administrador/síndico: bloco da unidade' },

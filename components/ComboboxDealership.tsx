@@ -38,7 +38,7 @@ const SelectDealership = forwardRef<HTMLButtonElement, SelectDealershipProps>(
         const [createOpen, setCreateOpen] = useState(false)
         const [creating, setCreating] = useState(false)
         const [newName, setNewName] = useState("")
-        const [newService, setNewService] = useState("água")
+        const [newService, setNewService] = useState("água fria")
         const [newEditor, setNewEditor] = useState("")
 
         useEffect(() => {
@@ -76,7 +76,7 @@ const SelectDealership = forwardRef<HTMLButtonElement, SelectDealershipProps>(
             // Pré-preenche o nome com o que foi digitado na busca
             setNewName(search)
             setNewEditor("")
-            setNewService("água")
+            setNewService("água fria")
             setCreateOpen(true)
         }
 
@@ -243,7 +243,8 @@ const SelectDealership = forwardRef<HTMLButtonElement, SelectDealershipProps>(
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="água">💧 Água</SelectItem>
+                                        <SelectItem value="água fria">💧 Água Fria</SelectItem>
+                                        <SelectItem value="água quente">♨️ Água Quente</SelectItem>
                                         <SelectItem value="gás">🔥 Gás</SelectItem>
                                         <SelectItem value="energia">⚡ Energia</SelectItem>
                                         <SelectItem value="esgoto">🚰 Esgoto</SelectItem>

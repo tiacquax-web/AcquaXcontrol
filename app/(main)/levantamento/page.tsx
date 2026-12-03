@@ -12,7 +12,7 @@ import {
   TrendingUp, TrendingDown, Minus, Building2, Calendar,
   Droplets, Loader2, AlertCircle, Search, X,
   Printer, ChevronDown, ChevronUp, Camera, ZoomIn,
-  Info, Flame, GaugeCircle, Tag } from "lucide-react";
+  Info, Flame, GaugeCircle, Tag, ThermometerSun } from "lucide-react";
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -27,6 +27,7 @@ import { useRolePreview } from '@/contexts/RolePreviewContext';
 import { MeterReportItem } from '@/hooks/useMeterReport';
 import { sanitizeImageUrl, getUtilityConsumption, getUtilityTotalValue } from '@/lib/utils';
 import { UTILITY_ACCENTS, type UtilityAccent } from '@/lib/utility-colors';
+import { UTILITY_KEYS, UTILITY_LABELS, UTILITY_UNITS, UTILITY_VALUE_LABELS, isUtilityKey, type UtilityKey } from '@/lib/utility-types';
 
 const API = '/api';
 
@@ -51,20 +52,21 @@ const FUTURE_MONTHS_COUNT = 12; // permite selecionar até 12 meses à frente do
 const ALL_MONTHS = buildMonthOptions(24, FUTURE_MONTHS_COUNT);
 const CURRENT_MONTH_INDEX = FUTURE_MONTHS_COUNT; // índice do mês atual dentro de ALL_MONTHS
 
-// ─── Tipos de utilidade (água/gás/energia) ────────────────────────────────────
-// Cores dedicadas por tipo, conforme solicitado: água = azul, gás = laranja, energia = verde.
+// ─── Tipos de utilidade (água fria/água quente/gás/energia) ───────────────────
+// Cores dedicadas por tipo: água fria = azul, água quente = vermelho, gás = laranja, energia = verde.
 // As mesmas cores dos filtros de tipo são usadas em gráficos, tabelas e cards.
 // Tons propositalmente foscos/dessaturados (sem 500/600 saturado) para não cansar a vista.
-type UtilityType = 'water' | 'gas' | 'energy';
+type UtilityType = UtilityKey;
 
 const UTILITY_OPTIONS: Record<UtilityType, {
   label: string;
   unit: string;
   icon: typeof Droplets;
 } & UtilityAccent> = {
-  water: { label: 'Água', unit: 'm³', icon: Droplets, ...UTILITY_ACCENTS.water },
-  gas: { label: 'Gás', unit: 'm³', icon: Flame, ...UTILITY_ACCENTS.gas },
-  energy: { label: 'Energia', unit: 'kWh', icon: GaugeCircle, ...UTILITY_ACCENTS.energy },
+  water: { label: UTILITY_LABELS.water, unit: UTILITY_UNITS.water, icon: Droplets, ...UTILITY_ACCENTS.water },
+  hot_water: { label: UTILITY_LABELS.hot_water, unit: UTILITY_UNITS.hot_water, icon: ThermometerSun, ...UTILITY_ACCENTS.hot_water },
+  gas: { label: UTILITY_LABELS.gas, unit: UTILITY_UNITS.gas, icon: Flame, ...UTILITY_ACCENTS.gas },
+  energy: { label: UTILITY_LABELS.energy, unit: UTILITY_UNITS.energy, icon: GaugeCircle, ...UTILITY_ACCENTS.energy },
 };
 
 function fmt(v: number | null | undefined) {
@@ -342,7 +344,7 @@ function MeterPhotoCard({
           <div className="border-t border-gray-100 pt-2 flex flex-col gap-1">
             {waterSewage != null && (
               <div className="flex justify-between">
-                <span className="text-gray-400">{valueLabel ?? 'Água/Esgoto'}</span>
+                <span className="text-gray-400">{valueLabel ?? UTILITY_VALUE_LABELS.water}</span>
                 <span className="font-medium text-gray-700">{fmtBRL(waterSewage)}</span>
               </div>
             )}
@@ -497,7 +499,7 @@ export default function LevantamentoPage() {
     const blockId = params.get('blockId');
     if (blockId) setSelectedBlockId(blockId);
     const utility = params.get('utility');
-    if (utility === 'water' || utility === 'gas' || utility === 'energy') setSelectedUtility(utility as any);
+    if (isUtilityKey(utility)) setSelectedUtility(utility);
     deepLinkAplicado.current = true;
   }, [ctxLoading]);
 
@@ -849,11 +851,11 @@ export default function LevantamentoPage() {
           </Badge>
         )}
 
-        {/* Tipo de utilidade — água/gás/energia, com cores distintas */}
+        {/* Tipo de utilidade — água fria/água quente/gás/energia, com cores distintas */}
         <div className="flex flex-col gap-1">
           <label className="text-xs font-medium text-muted-foreground uppercase tracking-wide">Tipo</label>
-          <div className="flex gap-1.5">
-            {(Object.keys(UTILITY_OPTIONS) as UtilityType[]).map(key => {
+          <div className="flex flex-wrap gap-1.5">
+            {UTILITY_KEYS.map(key => {
               const opt = UTILITY_OPTIONS[key];
               const Icon = opt.icon;
               const active = selectedUtility === key;
@@ -1067,7 +1069,7 @@ export default function LevantamentoPage() {
                   periodEnd={m.periodEnd}
                   nextReadingDate={m.nextReadingDate}
                   unit={utilityConfig.unit}
-                  valueLabel={selectedUtility === 'water' ? 'Água/Esgoto' : utilityConfig.label}
+                  valueLabel={UTILITY_VALUE_LABELS[selectedUtility]}
                   accent={utilityConfig}
                 />
               ))}
@@ -1226,7 +1228,7 @@ export default function LevantamentoPage() {
                       nextReadingDate={m.nextReadingDate}
                       unit={utilityConfig.unit}
                       tarifa={m.tarifa}
-                      valueLabel={selectedUtility === 'water' ? 'Água/Esgoto' : utilityConfig.label}
+                      valueLabel={UTILITY_VALUE_LABELS[selectedUtility]}
                       accent={utilityConfig}
                     />
                   ))}
@@ -1387,7 +1389,7 @@ export default function LevantamentoPage() {
                                     </tr>
                                     {/* Água/Esgoto (ou equivalente do tipo selecionado) */}
                                     <tr>
-                                      <td className="pr-3 py-1.5 text-gray-500 whitespace-nowrap">{selectedUtility === 'water' ? 'Água/Esgoto' : utilityConfig.label}</td>
+                                      <td className="pr-3 py-1.5 text-gray-500 whitespace-nowrap">{UTILITY_VALUE_LABELS[selectedUtility]}</td>
                                       {row.months.map((m, mi) => (
                                         <td key={mi} className="px-3 py-1.5 text-center text-gray-700">{fmtBRL(m.waterSewage)}</td>
                                       ))}

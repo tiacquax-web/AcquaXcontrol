@@ -533,7 +533,8 @@ model Apartment {
   fraction                  Float       @default(0.00000000)
 
   // Configurações de Metas e Alertas
-  consumptionGoalWater      Float?      // Meta mensal de água em m3
+  consumptionGoalWater      Float?      // Meta mensal de água fria em m3
+  consumptionGoalHotWater   Float?      // Meta mensal de água quente em m3
   consumptionGoalGas        Float?      // Meta mensal de gás em m3
   consumptionGoalEnergy     Float?      // Meta mensal de energia em kWh
   
@@ -1000,8 +1001,10 @@ model ApartmentConsumptionReport {
   EmailJobs              EmailJob[]  @relation("EmailJob_Report")
 }
 
+// water = Água Fria (valor histórico mantido: tudo que era "água" é água fria)
 enum DealershipType {
   water
+  hot_water
   gas
   energy
 }
@@ -1010,7 +1013,7 @@ model DealershipReading {
   id                          String      @id @map("_id") @default(uuid())
 
   // Dealership details
-  type                       DealershipType @default(water)  // Tipo de concessionária (água ou gás)
+  type                       DealershipType @default(water)  // Tipo de medição: água fria (water), água quente, gás ou energia
   
   // Reading dates
   readingDate                 String                         // Data da leitura em AAAA-MM-DD (não inclui horário)

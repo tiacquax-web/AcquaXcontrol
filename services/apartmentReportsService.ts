@@ -1,3 +1,4 @@
+import type { UtilityKey } from "@/lib/utility-types"
 import { ApartmentWithConsumptionReport } from "@/types/apartment";
 import axios from "axios";
 
@@ -22,7 +23,7 @@ interface getApartmentReportParams {
     id?: string;
     orderBy?: string;
     orderByDirection?: 'asc' | 'desc';
-    utilityType?: 'water' | 'gas';
+    utilityType?: UtilityKey;
 }
 
 export const getApartmentReports = async ({ id, withReadingDate, includeLastReading = true, fromDate, toDate, withTotalDays, withMeters, dealershipReadingId, withMetersCount, withApartment, complexId, blockId, apartmentId, search, take, skip, orderBy = 'apartment.name', orderByDirection = 'asc', utilityType }: getApartmentReportParams): Promise<{list:ApartmentWithConsumptionReport[],totalCount:number}> => {

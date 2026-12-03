@@ -7,6 +7,7 @@ import { ptBR } from 'date-fns/locale';
 import { MeterReportItem } from '@/hooks/useMeterReport';
 import { sanitizeImageUrl, getUtilityConsumption, getUtilityTotalValue } from '@/lib/utils';
 import { utilityAccent, type UtilityAccent } from '@/lib/utility-colors';
+import { UTILITY_VALUE_LABELS, toUtilityKey } from '@/lib/utility-types';
 import { Badge } from '@/components/ui/badge';
 import { Droplets, Calendar, Building2, DoorClosed, ZoomIn, X, Printer, Info, Tag } from 'lucide-react';
 
@@ -129,7 +130,7 @@ const MeterReportCard: React.FC<MeterReportCardProps> = ({ report, showAddress =
   // já validado na aba "Contas"). Sem isso, unidades de gás/energia mostravam
   // consumo e valores zerados aqui.
   const utilityType = (report as any).utilityType as string | null | undefined;
-  // Paleta do tipo de medição (água = azul, gás = laranja, energia = verde), em tons foscos
+  // Paleta do tipo de medição (água fria = azul, água quente = vermelho, gás = laranja, energia = verde), em tons foscos
   const accent: UtilityAccent = utilityAccent(utilityType);
   const isEnergy = utilityType === 'energy';
   const displayConsumption = getUtilityConsumption(report, utilityType);
@@ -364,7 +365,7 @@ const MeterReportCard: React.FC<MeterReportCardProps> = ({ report, showAddress =
             </div>
             <div className="px-2 py-2.5">
               <p className="text-gray-400 text-[11px] font-medium mb-1 leading-tight">
-                {utilityType === 'gas' ? 'Gás' : utilityType === 'energy' ? 'Energia' : 'Água/Esgoto'}
+                {UTILITY_VALUE_LABELS[toUtilityKey(utilityType)]}
               </p>
               <p className="font-semibold text-gray-700 text-xs">
                 {displayTotalValue != null && report.partial != null

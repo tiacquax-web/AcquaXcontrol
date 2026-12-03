@@ -1,5 +1,7 @@
 "use client"
 
+import type { UtilityKey } from "@/lib/utility-types"
+import { UtilityTypeBadge } from "@/components/UtilityTypeBadge"
 import { useRouter } from "next/navigation"
 import { useApartmentsReports } from "@/hooks/useApartmentReport"
 import { getApartmentReports } from "@/services/apartmentReportsService"
@@ -35,8 +37,8 @@ interface ApartmentsAndReportsListProps {
   }
   selectedReports?: string[]
   setSelectedReports?: (ids: string[]) => void
-  utilityType?: 'all' | 'water' | 'gas'
-  onUtilityTypeChange?: (type: 'all' | 'water' | 'gas') => void
+  utilityType?: 'all' | UtilityKey
+  onUtilityTypeChange?: (type: 'all' | UtilityKey) => void
 }
 
 export default function ApartmentsAndReportsList({
@@ -533,15 +535,7 @@ function ApartamentoCard({
           <CardTitle className="text-lg">{apartamento.name}</CardTitle>
         </div>
         <div className="flex items-center gap-2">
-          {reportType === "water" ? (
-            <Badge variant="secondary" className="gap-1">
-              <Droplets className="h-3 w-3" /> Água
-            </Badge>
-          ) : reportType === "gas" ? (
-            <Badge variant="secondary" className="gap-1">
-              <Flame className="h-3 w-3" /> Gás
-            </Badge>
-          ) : null}
+          <UtilityTypeBadge type={reportType} fallback={null} />
           <Badge variant="outline">
             {metersCount} {metersCount === 1 ? "Medidor" : "Medidores"}
           </Badge>

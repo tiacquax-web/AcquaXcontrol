@@ -1,3 +1,4 @@
+import { utilityFromText } from '@/lib/utility-types';
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { validateUserSession } from "@/lib/users";
@@ -192,43 +193,18 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const readingKeySetInFile = new Set<string>(); // detectar duplicadas dentro do próprio arquivo
 
     // Helper para checar se o medidor é do mesmo utilitário
-    // Tipos de utilitário suportados na importação: água (water), gás (gas) e energia (energy).
+    // Tipos de utilitário suportados na importação: água fria (water), água quente (hot_water), gás (gas) e energia (energy).
     // OBS: a versão anterior só tratava water/gas — com uma leitura de concessionária do tipo
     // 'energy' qualquer medidor caía no ramo de água e nunca era encontrado ("chassi não encontrado").
-    const normalizeUtilityLabel = (value: unknown) =>
-      (value ?? '')
-        .toString()
-        .trim()
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
-
     const isMeterOfUtility = (meter: any, util: string) => {
       const tm = meter?.typeMeter;
       if (!tm) return true; // fallback: se não tiver typemeter, não bloquear
-      const name = normalizeUtilityLabel(tm.name);
-      const acr = normalizeUtilityLabel(tm.acronym);
-      const utility = normalizeUtilityLabel(util);
-
-      if (utility === 'gas') {
-        return name.includes('gas') || acr === 'g' || acr === 'gs' || acr === 'gas';
-      }
-      if (utility === 'energy' || utility === 'energia' || utility === 'electric' || utility === 'electricity') {
-        return (
-          name.includes('energia') ||
-          name.includes('energy') ||
-          name.includes('eletric') ||
-          acr === 'ee' ||
-          acr === 'en' ||
-          acr === 'e'
-        );
-      }
-      // Água (inclui Água Fria / Água Quente, que também são hidrômetros)
-      return (
-        name.includes('agua') ||
-        name.includes('water') ||
-        ['a', 'ag', 'af', 'aq', 'h2o', 'w'].includes(acr)
-      );
+      // Água fria e água quente são separadas: um medidor "Água Quente"/AQ só
+      // casa com leitura de concessionária hot_water, e "Água"/"Água Fria"/AG/AF
+      // só com water (água fria).
+      const meterUtility = utilityFromText(tm.name) ?? utilityFromText(tm.acronym);
+      const utility = utilityFromText(util) ?? 'water';
+      return meterUtility === utility;
     };
 
     // Percorrer linhas apenas para montar estruturas em memória

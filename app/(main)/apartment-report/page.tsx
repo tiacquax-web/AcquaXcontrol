@@ -1,5 +1,6 @@
 "use client"
 
+import { UTILITY_KEYS, UTILITY_LABELS, type UtilityKey } from "@/lib/utility-types"
 import {
   Building,
   Building2,
@@ -58,7 +59,7 @@ export default function ReadingsPage() {
   const [complexSearchText, setComplexSearchText] = useState("")
   const [viewType, setViewType] = useState<"Cards" | "List">("Cards")
   const [selectedReports, setSelectedReports] = useState<string[]>([])
-  const [utilityType, setUtilityType] = useState<'all' | 'water' | 'gas'>('all')
+  const [utilityType, setUtilityType] = useState<'all' | UtilityKey>('all')
 
   const viewTypeName = viewTypeNames[viewType]
 
@@ -150,14 +151,15 @@ export default function ReadingsPage() {
         <DateRangeSelector onDateRangeChange={handleDateRangeChange} />
         <div className="flex items-center gap-2">
           <span className="text-sm text-muted-foreground">Tipo</span>
-          <Select value={utilityType} onValueChange={(v: 'all' | 'water' | 'gas') => setUtilityType(v)}>
+          <Select value={utilityType} onValueChange={(v: 'all' | UtilityKey) => setUtilityType(v)}>
             <SelectTrigger className="w-[140px]">
               <SelectValue placeholder="Tipo" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">Todos</SelectItem>
-              <SelectItem value="water">Água</SelectItem>
-              <SelectItem value="gas">Gás</SelectItem>
+              {UTILITY_KEYS.map(key => (
+                <SelectItem key={key} value={key}>{UTILITY_LABELS[key]}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>

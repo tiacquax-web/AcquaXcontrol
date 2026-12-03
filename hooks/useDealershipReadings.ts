@@ -1,5 +1,6 @@
 "use client";
 
+import type { UtilityKey } from "@/lib/utility-types"
 import { useState, useEffect } from "react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { getDealershipReadings, createDealershipReading as createDealershipReadingService, updateDealershipReading as updateDealershipReadingService, deleteDealershipReading as deleteDealershipReadingService } from "@/services/dealershipReadingsService";
@@ -21,7 +22,7 @@ interface useDealershipReadingsProps {
     id?: string;
     fromDate?: Date;
     toDate?: Date;
-    type?: 'water' | 'gas';
+    type?: UtilityKey;
 }
 
 export const useDealershipReadings = ({ id, withDealership, companyId, complexId, dealershipId, search, fromDate, toDate, take = 10, skip = 0, withComplex, withCompany, type }: useDealershipReadingsProps) => {

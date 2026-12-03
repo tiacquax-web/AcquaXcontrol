@@ -1,7 +1,8 @@
 // Paleta única por tipo de medição — usada no Levantamento e na Filipeta.
-// Água = azul, Gás = laranja, Energia = verde, sempre em tons foscos/dessaturados
-// (nada de 500/600 saturado) para não cansar a vista.
-export type UtilityKey = 'water' | 'gas' | 'energy';
+// Água Fria = azul, Água Quente = vermelho, Gás = laranja, Energia = verde,
+// sempre em tons foscos/dessaturados (nada de 500/600 saturado) para não cansar a vista.
+import { toUtilityKey, type UtilityKey } from './utility-types';
+export type { UtilityKey } from './utility-types';
 
 export interface UtilityAccent {
   color: string; // texto principal
@@ -35,6 +36,21 @@ export const UTILITY_ACCENTS: Record<UtilityKey, UtilityAccent> = {
     hex: '#5F8CB8',
     softHex: '#F1F5FA',
   },
+  hot_water: {
+    color: 'text-[#A0524F]',
+    bg: 'bg-[#FBF1F0]',
+    border: 'border-[#F2DEDC]',
+    solid: 'bg-[#B86663] text-white border-[#B86663]',
+    inactive: 'bg-white text-[#A0524F] border-[#F2DEDC] hover:bg-[#FBF1F0]',
+    header: 'bg-[#B86663]',
+    softBorder: 'border-[#F6E7E6]',
+    softIcon: 'text-[#D4A3A1]',
+    softText: 'text-[#DDB7B5]',
+    mid: 'text-[#A0524F]',
+    strong: 'text-[#84403D]',
+    hex: '#B86663',
+    softHex: '#FBF1F0',
+  },
   gas: {
     color: 'text-[#9C6540]',
     bg: 'bg-[#FBF3EC]',
@@ -67,8 +83,7 @@ export const UTILITY_ACCENTS: Record<UtilityKey, UtilityAccent> = {
   },
 };
 
-/** Normaliza qualquer valor de tipo de medição para uma chave válida (default: água). */
+/** Normaliza qualquer valor de tipo de medição para uma chave válida (default: água fria). */
 export function utilityAccent(type?: string | null): UtilityAccent {
-  const key = (type === 'gas' || type === 'energy' ? type : 'water') as UtilityKey;
-  return UTILITY_ACCENTS[key];
+  return UTILITY_ACCENTS[toUtilityKey(type)];
 }

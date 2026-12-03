@@ -1,3 +1,4 @@
+import { utilityFromText } from "@/lib/utility-types"
 import prisma, { cleanEntityBody } from "@/lib/prisma"
 import { createEntity, bulkCreateEntity, deleteEntity, getEntityListData, updateEntityData } from "@/lib/userData"
 import { getUserContextsForActionOnEntity } from "@/lib/userContexts"
@@ -27,7 +28,6 @@ async function validateMetersBatch(reqBody: any[]): Promise<ValidationResult> {
     const toSkip: Array<{ rowIndex: number; reason: string }> = [];    // Coleta todos os nomes de condomínio, bloco e tipo únicos
     const allCondominios: string[] = Array.from(new Set(reqBody.map((row: any) => (row.condominio || '').toLowerCase().trim())));
     const allBlocosPorCondominio: Record<string, Set<string>> = {};
-    const allTypeMeters: string[] = Array.from(new Set(reqBody.map((row: any) => (row.tipo || '').toLowerCase().trim())));
     
     reqBody.forEach((row: any) => {
         const cond = (row.condominio || '').toLowerCase().trim();
@@ -69,11 +69,22 @@ async function validateMetersBatch(reqBody: any[]): Promise<ValidationResult> {
 
     blocks = foundBlocks;
 
-    // Busca todos os typeMeters necessários
+    // Busca os typeMeters ativos (tabela pequena). Além do nome exato, aceita
+    // sinônimos pelo tipo de medição — ex.: planilhas antigas com "Água" caem em
+    // "Água Fria" depois que o tipo genérico "Água" foi unificado com água fria.
     const typeMeterList = await prisma.typeMeter.findMany({
-        where: { name: { in: allTypeMeters, mode: 'insensitive' }, deletedAt: null },
-        select: { id: true, name: true }
+        where: { deletedAt: null },
+        select: { id: true, name: true, acronym: true }
     });
+    const findTypeMeter = (tipo: string) => {
+        const wanted = tipo.toLowerCase().trim();
+        const exact = typeMeterList.find(t => t.name.toLowerCase().trim() === wanted || (t.acronym || '').toLowerCase().trim() === wanted);
+        if (exact) return exact;
+        const utility = utilityFromText(tipo);
+        if (!utility) return undefined;
+        const candidates = typeMeterList.filter(t => (utilityFromText(t.name) ?? utilityFromText(t.acronym)) === utility);
+        return candidates.find(t => utility !== 'water' || t.name.toLowerCase().includes('fria')) ?? candidates[0];
+    };
     
     // Buscando todos os apartments necessários
     let apartments: { id: string, name: string, blockId: string }[] = [];
@@ -213,9 +224,7 @@ async function validateMetersBatch(reqBody: any[]): Promise<ValidationResult> {
             continue;
         }
 
-        const typeMeter = typeMeterList.find(
-            (t: { id: string, name: string }) => t.name.toLowerCase().trim() === rowTipo.toLowerCase().trim()
-        );
+        const typeMeter = findTypeMeter(rowTipo);
         if (!typeMeter) {
             const availableTypes = typeMeterList.map((t: { name: string }) => t.name).join(', ');
             const hint = availableTypes ? ` Tipos disponíveis: ${availableTypes}.` : ' Nenhum tipo de medidor cadastrado no sistema.';

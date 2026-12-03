@@ -1,5 +1,6 @@
 "use client";
 
+import { UTILITY_KEYS, UTILITY_LABELS, UTILITY_UNITS, type UtilityKey } from '@/lib/utility-types';
 import {
   Building2, FileText, TrendingUp, Droplets, ChevronRight, Loader2, Eye,
   AlertTriangle, Ban, Receipt, CalendarCheck2, DoorClosed,
@@ -288,7 +289,7 @@ function MoradorDashboard({ router }: { router: ReturnType<typeof useRouter> }) 
 
   const [selectedMonthVal, setSelectedMonthVal] = useState(allMonthOptions[0].value);
   const selectedMonthOpt = allMonthOptions.find(o => o.value === selectedMonthVal) || allMonthOptions[0];
-  const [selectedUtility, setSelectedUtility] = useState<'water' | 'gas' | 'energy'>('water');
+  const [selectedUtility, setSelectedUtility] = useState<UtilityKey>('water');
 
   const singleApartment = useMemo(() => {
     if (!context || apartments.length !== 1) return null;
@@ -320,13 +321,13 @@ function MoradorDashboard({ router }: { router: ReturnType<typeof useRouter> }) 
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <Select value={selectedUtility} onValueChange={(v: any) => setSelectedUtility(v)}>
-            <SelectTrigger className="w-32 h-8 text-xs">
+            <SelectTrigger className="w-36 h-8 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="water">Água</SelectItem>
-              <SelectItem value="gas">Gás</SelectItem>
-              <SelectItem value="energy">Energia</SelectItem>
+              {UTILITY_KEYS.map(key => (
+                <SelectItem key={key} value={key}>{UTILITY_LABELS[key]}</SelectItem>
+              ))}
             </SelectContent>
           </Select>
           <MonthSelect value={selectedMonthVal} onChange={setSelectedMonthVal} />
@@ -360,7 +361,7 @@ function MoradorDashboard({ router }: { router: ReturnType<typeof useRouter> }) 
                   <div>
                     <p className="text-xs text-muted-foreground">Consumo</p>
                     <p className="text-xl font-bold text-teal-600 mt-0.5">
-                      {userReport.consumption?.toFixed(2) ?? '0.00'} {selectedUtility === 'energy' ? 'kWh' : 'm³'}
+                      {userReport.consumption?.toFixed(2) ?? '0.00'} {UTILITY_UNITS[selectedUtility]}
                     </p>
                   </div>
                   <div>
@@ -370,7 +371,7 @@ function MoradorDashboard({ router }: { router: ReturnType<typeof useRouter> }) 
                   <div>
                     <p className="text-xs text-muted-foreground">Leitura Final</p>
                     <p className="text-base font-semibold mt-1">
-                      {userReport.lastReading?.reading?.toFixed(3) ?? '—'} {selectedUtility === 'energy' ? 'kWh' : 'm³'}
+                      {userReport.lastReading?.reading?.toFixed(3) ?? '—'} {UTILITY_UNITS[selectedUtility]}
                     </p>
                   </div>
                   <div className="flex items-center justify-end">
@@ -382,7 +383,7 @@ function MoradorDashboard({ router }: { router: ReturnType<typeof useRouter> }) 
               ) : (
                 <div className="text-center py-8 text-muted-foreground text-xs">
                   <Droplets className="w-8 h-8 mx-auto mb-2 opacity-30 text-teal-500" />
-                  <p>Nenhum relatório de {selectedUtility === 'water' ? 'água' : selectedUtility === 'gas' ? 'gás' : 'energia'} fechado para {selectedMonthOpt.labelShort}.</p>
+                  <p>Nenhum relatório de {UTILITY_LABELS[selectedUtility].toLowerCase()} fechado para {selectedMonthOpt.labelShort}.</p>
                 </div>
               )}
             </CardContent>

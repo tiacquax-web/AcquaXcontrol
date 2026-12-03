@@ -1,3 +1,4 @@
+import { utilityFromText, utilityLabel, utilityUnit } from '@/lib/utility-types';
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { sendEmail } from '@/lib/services/email-service';
@@ -28,6 +29,7 @@ export async function POST(req: NextRequest) {
       goalAlertsEnabled: true,
       OR: [
         { consumptionGoalWater: { gt: 0 } },
+        { consumptionGoalHotWater: { gt: 0 } },
         { consumptionGoalGas: { gt: 0 } },
         { consumptionGoalEnergy: { gt: 0 } }
       ]
@@ -48,14 +50,19 @@ export async function POST(req: NextRequest) {
     // Buscamos a primeira leitura do mês e a última leitura disponível
     const meters = await prisma.meter.findMany({
       where: { apartmentId: apt.id, deletedAt: null },
-      select: { id: true, typeMeter: { select: { acronym: true } }, rotation: true }
+      select: { id: true, typeMeter: { select: { name: true, acronym: true } }, rotation: true }
     });
 
     for (const meter of meters) {
-      const type = meter.typeMeter?.acronym?.toLowerCase() || 'water';
-      const goal = type.includes('agua') || type.includes('água') ? apt.consumptionGoalWater :
-                   type.includes('gas') || type.includes('gás') ? apt.consumptionGoalGas :
-                   type.includes('ener') ? apt.consumptionGoalEnergy : null;
+      // Tipo do medidor pelo nome (ex.: "Água Quente") ou sigla (ex.: "AQ").
+      // Sem tipo cadastrado = água fria (comportamento histórico).
+      const type = meter.typeMeter
+        ? (utilityFromText(meter.typeMeter.name) ?? utilityFromText(meter.typeMeter.acronym))
+        : 'water';
+      const goal = type === 'water' ? apt.consumptionGoalWater :
+                   type === 'hot_water' ? apt.consumptionGoalHotWater :
+                   type === 'gas' ? apt.consumptionGoalGas :
+                   type === 'energy' ? apt.consumptionGoalEnergy : null;
 
       if (!goal || goal <= 0) continue;
 
@@ -104,9 +111,8 @@ export async function POST(req: NextRequest) {
       if (alreadySentTriggers.includes(trigger.toString())) continue;
 
       // 4. Enviar notificação
-      const unit = type.includes('ener') ? 'kWh' : 'm³';
-      const utilityName = type.includes('agua') || type.includes('água') ? 'Água' :
-                          type.includes('gas') || type.includes('gás') ? 'Gás' : 'Energia';
+      const unit = utilityUnit(type);
+      const utilityName = utilityLabel(type);
 
       const success = await sendGoalNotification(apt, utilityName, currentConsumption, goal, trigger, unit);
       
