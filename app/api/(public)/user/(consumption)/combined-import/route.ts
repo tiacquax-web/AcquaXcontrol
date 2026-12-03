@@ -204,7 +204,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       // só com water (água fria).
       const meterUtility = utilityFromText(tm.name) ?? utilityFromText(tm.acronym);
       const utility = utilityFromText(util) ?? 'water';
-      return meterUtility === utility;
+      if (meterUtility === utility) return true;
+      // Compatibilidade com o comportamento anterior ao Água Quente: enquanto os
+      // tipos de medidor não forem migrados, qualquer hidrômetro (água fria ou
+      // quente, ou tipo não reconhecido) casa com leitura de água. O chassi já
+      // identifica o medidor; o tipo é só uma proteção contra gás/energia.
+      const isWater = (u: string | null) => u === 'water' || u === 'hot_water';
+      return isWater(utility) && (isWater(meterUtility) || meterUtility === null);
     };
 
     // Percorrer linhas apenas para montar estruturas em memória
@@ -255,7 +261,14 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         if (processed.hasReadingData && processed.readings.length > 0) {
           for (const r of processed.readings) {
             // Encontrar meter (chassi/register)
-            const meter = apartment.meters.find(m => isMeterOfUtility(m, dealershipReading.type as any) && m.register?.toLowerCase() === r.registerName?.toLowerCase());
+            const sameRegister = apartment.meters.filter(m => m.register?.toLowerCase() === r.registerName?.toLowerCase());
+            const wantedUtility = utilityFromText(dealershipReading.type) ?? 'water';
+            const meter =
+              sameRegister.find(m => {
+                const tm = (m as any).typeMeter;
+                return tm && (utilityFromText(tm.name) ?? utilityFromText(tm.acronym)) === wantedUtility;
+              }) ??
+              sameRegister.find(m => isMeterOfUtility(m, dealershipReading.type as any));
             if (!meter) {
               result.warnings.push({
                 row: lineNumber,
