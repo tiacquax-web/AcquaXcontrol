@@ -20,10 +20,11 @@ interface BlockModalProps {
     isOpen: boolean
     onClose: () => void
     onSave: (block: Partial<Block>) => void
+    onImported?: () => void
     block: Block | null
 }
 
-export default function BlockModal({ isOpen, onClose, onSave, block }: BlockModalProps) {
+export default function BlockModal({ isOpen, onClose, onSave, onImported, block }: BlockModalProps) {
     const [formData, setFormData] = useState<Partial<Block>>({
         name: "",
         status: "Ativo",
@@ -66,6 +67,17 @@ export default function BlockModal({ isOpen, onClose, onSave, block }: BlockModa
         }
     }
 
+    // Traduz a falha da requisição numa mensagem que diga o motivo.
+    const describeImportError = (err: any): string => {
+        const status = err?.response?.status
+        const msg = err?.response?.data?.error
+        if (msg && typeof msg === "string" && !/^Erro interno do servidor/.test(msg)) return msg
+        if (status === 401 || status === 403) return "Sem permissão para cadastrar blocos neste condomínio (ou a sessão expirou — entre de novo)."
+        if (status === 504 || err?.code === "ECONNABORTED") return "O servidor demorou demais para responder. Tente importar menos linhas por vez."
+        if (!err?.response) return "Não foi possível falar com o servidor. Verifique a internet e tente de novo."
+        return `Erro no servidor ao importar (código ${status}). Tente de novo; se continuar, avise o suporte.`
+    }
+
     // Estado para importação em lote
     const [importRows, setImportRows] = useState<any[]>([])
     const [importLoading, setImportLoading] = useState(false)
@@ -96,7 +108,7 @@ export default function BlockModal({ isOpen, onClose, onSave, block }: BlockModa
             const rows = json.slice(1)
                 .filter(r => r[nameIdx] !== undefined && r[nameIdx] !== null && r[nameIdx] !== '' &&
                             r[condIdx] !== undefined && r[condIdx] !== null && r[condIdx] !== '')
-                .map(r => ({ name: r[nameIdx], condominio: r[condIdx], status: r[2] ? r[2] : "Ativo" }))
+                .map(r => ({ name: String(r[nameIdx]).trim(), condominio: String(r[condIdx]).trim(), status: r[2] ? String(r[2]).trim() : "Ativo" }))
             setImportRows(rows)
         } catch (err) {
             setImportError("Erro ao ler a planilha. Verifique o formato.")
@@ -145,12 +157,24 @@ export default function BlockModal({ isOpen, onClose, onSave, block }: BlockModa
             if (result?.error) {
                 setImportError(result.error || "Erro ao cadastrar blocos.")
             } else {
-                setImportSuccess(`Importação concluída! ${blocks.length} blocos cadastrados.`)
+                const created = typeof result?.count === "number" ? result.count : blocks.length
+                const existing: string[] = result?.skippedExisting || []
+                const duplicated: string[] = result?.skippedDuplicated || []
+                const parts = [`${created} bloco(s) cadastrado(s).`]
+                if (existing.length) parts.push(`${existing.length} já existiam e foram ignorados: ${existing.slice(0, 10).join(", ")}${existing.length > 10 ? "…" : ""}.`)
+                if (duplicated.length) parts.push(`${duplicated.length} repetido(s) na planilha: ${duplicated.slice(0, 10).join(", ")}${duplicated.length > 10 ? "…" : ""}.`)
                 setImportRows([])
-                onClose()
+                if (created > 0) onImported?.()
+                if (existing.length || duplicated.length) {
+                    // Mantém o modal aberto para o operador ver o que foi ignorado.
+                    setImportSuccess(`Importação concluída! ${parts.join(" ")}`)
+                } else {
+                    setImportSuccess(`Importação concluída! ${parts[0]}`)
+                    onClose()
+                }
             }
-        } catch (err) {
-            setImportError("Erro inesperado ao importar.")
+        } catch (err: any) {
+            setImportError(describeImportError(err))
         }
         setImportLoading(false)
     }

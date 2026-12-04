@@ -18,9 +18,10 @@ interface useBlocksProps {
   take?: number
   skip?: number
   enabled?: boolean
+  reloadKey?: number
 }
 
-export const useBlocks = ({ complexId, nameQuery, getAvailableForEntity, complexSocialName, take, skip, enabled = true, withComplexName = false, withApartmentsCount = false, withMetersCount = false }: useBlocksProps) => {
+export const useBlocks = ({ complexId, nameQuery, getAvailableForEntity, complexSocialName, take, skip, enabled = true, withComplexName = false, withApartmentsCount = false, withMetersCount = false, reloadKey = 0 }: useBlocksProps) => {
   const { isPreviewing, effectiveContext } = useRolePreview();
   const [blocks, setBlocks] = useState<BlockFull[]>([])
   const [loading, setLoading] = useState(true)
@@ -70,7 +71,7 @@ export const useBlocks = ({ complexId, nameQuery, getAvailableForEntity, complex
     }
 
     fetchBlocks()
-  }, [complexId, debouncedNameQuery, getAvailableForEntity, complexSocialName, take, skip, enabled, withComplexName, withApartmentsCount, withMetersCount, isPreviewing, effectiveContext])
+  }, [complexId, debouncedNameQuery, getAvailableForEntity, complexSocialName, take, skip, enabled, withComplexName, withApartmentsCount, withMetersCount, isPreviewing, effectiveContext, reloadKey])
 
   return { blocks, loading, error, totalCount }
 }

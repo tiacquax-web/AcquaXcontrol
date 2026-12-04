@@ -23,13 +23,15 @@ export default function BlocksPage() {
     const [currentPage, setCurrentPage] = useState(1);
     const [take, setTake] = useState(10);
     const [skip, setSkip] = useState(0);
+    const [reloadKey, setReloadKey] = useState(0);
     const { blocks, error, loading, totalCount = 0 } = useBlocks({ 
         ...filters, 
         take, 
         skip,
         withComplexName: true,
         withApartmentsCount: true,
-        withMetersCount: true
+        withMetersCount: true,
+        reloadKey,
     });
     const { createBlock, updateBlock, deleteBlock, error: mutationError } = useBlockMutations()
     const [isModalOpen, setIsModalOpen] = useState(false)
@@ -357,6 +359,7 @@ export default function BlocksPage() {
                 isOpen={isModalOpen}
                 onClose={() => setIsModalOpen(false)}
                 onSave={handleSaveBlock}
+                onImported={() => setReloadKey(k => k + 1)}
                 block={currentBlock}
             />
         </div>
