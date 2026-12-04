@@ -72,6 +72,13 @@ export default function ArquivoLeiturasPage() {
     return [...m.entries()].sort((a, b) => a[1].name.localeCompare(b[1].name, 'pt-BR'));
   }, [rows]);
 
+  // Resumo rápido: por condomínio, o mês mais antigo e o mais recente guardados.
+  const resumo = useMemo(() => grupos.map(([cid, g]) => {
+    const meses = g.meses.map((r) => r.month).sort();
+    return { cid, name: g.name, de: meses[0], ate: meses[meses.length - 1], qtdMeses: meses.length, total: g.total };
+  }), [grupos]);
+  const totalGeral = useMemo(() => resumo.reduce((acc, r) => acc + r.total, 0), [resumo]);
+
   const verPrevia = async () => {
     setOcupado('previa');
     try {
@@ -142,6 +149,47 @@ export default function ArquivoLeiturasPage() {
           na gaveta até você restaurar. Leituras manuais e as usadas em relatórios nunca são guardadas.
         </p>
       </div>
+
+      <Card>
+        <CardHeader><CardTitle className="text-lg">Resumo da gaveta</CardTitle></CardHeader>
+        <CardContent>
+          {carregando ? (
+            <div className="text-sm text-muted-foreground flex items-center gap-2"><Loader2 className="h-4 w-4 animate-spin" /> Carregando...</div>
+          ) : resumo.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum condomínio tem leituras guardadas.</p>
+          ) : (
+            <>
+              <p className="text-sm mb-3">
+                <strong>{resumo.length}</strong> {resumo.length === 1 ? 'condomínio tem' : 'condomínios têm'} leituras guardadas, total de <strong>{fmtNum(totalGeral)}</strong> leituras.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-muted-foreground border-b">
+                      <th className="py-2 pr-3 font-medium">Condomínio</th>
+                      <th className="py-2 pr-3 font-medium">Mais antigo</th>
+                      <th className="py-2 pr-3 font-medium">Mais recente</th>
+                      <th className="py-2 pr-3 font-medium text-right">Meses</th>
+                      <th className="py-2 font-medium text-right">Leituras</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resumo.map((r) => (
+                      <tr key={r.cid} className="border-b last:border-0">
+                        <td className="py-2 pr-3">{r.name}</td>
+                        <td className="py-2 pr-3">{fmtMes(r.de)}</td>
+                        <td className="py-2 pr-3">{fmtMes(r.ate)}</td>
+                        <td className="py-2 pr-3 text-right">{r.qtdMeses}</td>
+                        <td className="py-2 text-right">{fmtNum(r.total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader><CardTitle className="text-lg flex items-center gap-2"><Archive className="h-5 w-5" /> Guardar leituras na gaveta</CardTitle></CardHeader>
