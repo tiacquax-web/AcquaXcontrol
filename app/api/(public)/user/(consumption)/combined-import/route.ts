@@ -1,4 +1,5 @@
-import { utilityFromText } from '@/lib/utility-types';
+import { utilityFromText, UTILITY_LABELS } from '@/lib/utility-types';
+import { normalizeChassi } from '@/lib/chassi';
 import { NextRequest, NextResponse, after } from "next/server";
 import prisma from "@/lib/prisma";
 import { validateUserSession } from "@/lib/users";
@@ -122,6 +123,24 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       apartmentLookup.set(key, apt);
     }
 
+    // Índice do condomínio por chassi normalizado, para explicar ao operador por que
+    // um chassi não casou (está em outro apartamento? é de outro tipo de medidor?).
+    const metersByChassi = new Map<string, { apt: typeof apartments[number]; meter: any }[]>();
+    for (const apt of apartments) {
+      for (const m of apt.meters as any[]) {
+        const k = normalizeChassi(m.register);
+        if (!k) continue;
+        const list = metersByChassi.get(k) ?? [];
+        list.push({ apt, meter: m });
+        metersByChassi.set(k, list);
+      }
+    }
+    const meterUtilityLabel = (m: any) => {
+      const tm = m?.typeMeter;
+      const u = tm ? (utilityFromText(tm.name) ?? utilityFromText(tm.acronym)) : null;
+      return u ? UTILITY_LABELS[u] : (tm?.name || 'sem tipo');
+    };
+
     const result: CombinedImportResult = {
       success: false,
       readingsCreated: 0,
@@ -204,7 +223,13 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       // só com water (água fria).
       const meterUtility = utilityFromText(tm.name) ?? utilityFromText(tm.acronym);
       const utility = utilityFromText(util) ?? 'water';
-      return meterUtility === utility;
+      if (meterUtility === utility) return true;
+      // Compatibilidade com o comportamento anterior ao Água Quente: enquanto os
+      // tipos de medidor não forem migrados, qualquer hidrômetro (água fria ou
+      // quente, ou tipo não reconhecido) casa com leitura de água. O chassi já
+      // identifica o medidor; o tipo é só uma proteção contra gás/energia.
+      const isWater = (u: string | null) => u === 'water' || u === 'hot_water';
+      return isWater(utility) && (isWater(meterUtility) || meterUtility === null);
     };
 
     // Percorrer linhas apenas para montar estruturas em memória
@@ -255,12 +280,38 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         if (processed.hasReadingData && processed.readings.length > 0) {
           for (const r of processed.readings) {
             // Encontrar meter (chassi/register)
-            const meter = apartment.meters.find(m => isMeterOfUtility(m, dealershipReading.type as any) && m.register?.toLowerCase() === r.registerName?.toLowerCase());
+            // Compara o chassi ignorando maiúsculas, espaços, pontuação e zeros à esquerda
+            // (o Excel costuma perder o zero inicial ou trazer o número como 12345.0).
+            const wantedChassi = normalizeChassi(r.registerName);
+            const sameRegister = apartment.meters.filter(m => wantedChassi && normalizeChassi(m.register) === wantedChassi);
+            const wantedUtility = utilityFromText(dealershipReading.type) ?? 'water';
+            const meter =
+              sameRegister.find(m => {
+                const tm = (m as any).typeMeter;
+                return tm && (utilityFromText(tm.name) ?? utilityFromText(tm.acronym)) === wantedUtility;
+              }) ??
+              sameRegister.find(m => isMeterOfUtility(m, dealershipReading.type as any));
             if (!meter) {
               result.warnings.push({
                 row: lineNumber,
                 type: 'reading',
-                message: `Medidor com chassi "${r.registerName}" não encontrado para apartamento ${row.bloco}/${row.apartamento}`
+                message: (() => {
+                  const base = `Medidor com chassi "${r.registerName}" não encontrado para apartamento ${row.bloco}/${row.apartamento}`;
+                  const contaLabel = UTILITY_LABELS[utilityFromText(dealershipReading.type) ?? 'water'];
+                  if (sameRegister.length > 0) {
+                    return `${base}: esse chassi está cadastrado nesse apartamento como medidor de ${meterUtilityLabel(sameRegister[0])}, mas a conta é de ${contaLabel}. Ajuste o tipo do medidor ou importe na conta certa.`;
+                  }
+                  const elsewhere = (metersByChassi.get(wantedChassi) ?? []).filter(x => x.apt.id !== apartment.id);
+                  if (elsewhere.length > 0) {
+                    const where = elsewhere.slice(0, 3).map(x => `${x.apt.block?.name ?? ''}/${x.apt.name} (${meterUtilityLabel(x.meter)})`).join(', ');
+                    return `${base}: esse chassi está cadastrado em outro apartamento: ${where}.`;
+                  }
+                  const ofType = (apartment.meters as any[]).filter(m => isMeterOfUtility(m, dealershipReading.type as any) && m.register);
+                  const known = ofType.length > 0
+                    ? `Medidores de ${contaLabel} cadastrados nesse apartamento: ${ofType.slice(0, 3).map(m => m.register).join(', ')}.`
+                    : `Esse apartamento não tem medidor de ${contaLabel} cadastrado.`;
+                  return `${base}: esse chassi não está cadastrado no condomínio. ${known}`;
+                })()
               });
               continue;
             }
