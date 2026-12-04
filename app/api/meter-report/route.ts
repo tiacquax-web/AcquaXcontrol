@@ -188,6 +188,41 @@ export async function GET(req: NextRequest): Promise<Response> {
       return bc !== 0 ? bc : collator.compare(apartA, apartB);
     });
 
+    // PERF: histórico e contas da concessionária são independentes — buscados em paralelo.
+    // Historical data
+    const apartmentIds = [...new Set(currentReports.map(r => r.apartmentId))];
+    const firstReport = currentReports[0];
+    const previousMonthRefs = getPreviousMonths(Number(firstReport.yearRef), Number(firstReport.monthRef), 3);
+
+    const historicalReportsPromise = prisma.apartmentConsumptionReport.findMany({
+      where: {
+        apartmentId: { in: apartmentIds },
+        // Importante: o histórico precisa respeitar o mesmo tipo de utilidade
+        // (água/gás/energia) do relatório atual, senão a "Leitura Anterior" e
+        // o Histórico de Consumo podem vir de um tipo diferente.
+        utilityType: (utilityType || undefined) as any,
+        OR: [
+          ...previousMonthRefs.map(ref => ({ monthRef: ref.monthRef, yearRef: ref.yearRef })),
+        ],
+        AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }],
+      },
+      select: {
+        id: true,
+        apartmentId: true,
+        monthRef: true,
+        yearRef: true,
+        consumption: true,
+        // Mesmo motivo do select acima: histórico de gás/energia também precisa
+        // desses campos para exibir consumo correto nos meses anteriores.
+        consumptionGasValue: true,
+        totalGasValue: true,
+        consumptionEnergyValue: true,
+        totalEnergyValue: true,
+        lastReading: { select: { reading: true, readAtDate: true } },
+      },
+      orderBy: { yearRef: 'desc' },
+    });
+
     // Fetch dealership readings for this month/year/complex to get billing info
     const drWhere: any = {
       monthRef: monthRef.padStart(2, '0'),
@@ -197,7 +232,7 @@ export async function GET(req: NextRequest): Promise<Response> {
     };
     if (complexId) drWhere.complexId = complexId;
 
-    const dealershipReadings = await prisma.dealershipReading.findMany({
+    const dealershipReadingsPromise = prisma.dealershipReading.findMany({
       where: drWhere,
       select: {
         id: true,
@@ -217,6 +252,8 @@ export async function GET(req: NextRequest): Promise<Response> {
         dealership: { select: { id: true, name: true, service: true } },
       },
     });
+
+    const [dealershipReadings, historicalReports] = await Promise.all([dealershipReadingsPromise, historicalReportsPromise]);
 
     // Index dealership readings by id for quick lookup
     const drById: Record<string, any> = {};
@@ -246,40 +283,6 @@ export async function GET(req: NextRequest): Promise<Response> {
       }
       return candidates[0] || null;
     };
-
-    // Historical data
-    const apartmentIds = [...new Set(currentReports.map(r => r.apartmentId))];
-    const firstReport = currentReports[0];
-    const previousMonthRefs = getPreviousMonths(Number(firstReport.yearRef), Number(firstReport.monthRef), 3);
-
-    const historicalReports = await prisma.apartmentConsumptionReport.findMany({
-      where: {
-        apartmentId: { in: apartmentIds },
-        // Importante: o histórico precisa respeitar o mesmo tipo de utilidade
-        // (água/gás/energia) do relatório atual, senão a "Leitura Anterior" e
-        // o Histórico de Consumo podem vir de um tipo diferente.
-        utilityType: (utilityType || undefined) as any,
-        OR: [
-          ...previousMonthRefs.map(ref => ({ monthRef: ref.monthRef, yearRef: ref.yearRef })),
-        ],
-        AND: [{ OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }],
-      },
-      select: {
-        id: true,
-        apartmentId: true,
-        monthRef: true,
-        yearRef: true,
-        consumption: true,
-        // Mesmo motivo do select acima: histórico de gás/energia também precisa
-        // desses campos para exibir consumo correto nos meses anteriores.
-        consumptionGasValue: true,
-        totalGasValue: true,
-        consumptionEnergyValue: true,
-        totalEnergyValue: true,
-        lastReading: { select: { reading: true, readAtDate: true } },
-      },
-      orderBy: { yearRef: 'desc' },
-    });
 
     const historicalByApartment: Record<string, any[]> = {};
     historicalReports.forEach(r => {
@@ -343,18 +346,16 @@ export async function GET(req: NextRequest): Promise<Response> {
       // Alguns legados não guardam o mês/ano na leitura vinculada. Se o
       // fallback do período não encontrou data, usa a leitura mais recente da
       // unidade para não deixar o Levantamento preso em "ref. pend.".
-      const missingApartmentIds = reportsWithoutLastReading
+      const missingApartmentIds = [...new Set(reportsWithoutLastReading
         .map(r => r.apartmentId)
-        .filter(apartmentId => !fallbackReadingsByApartment[apartmentId]);
+        .filter(apartmentId => !fallbackReadingsByApartment[apartmentId]))];
 
       if (missingApartmentIds.length > 0) {
-        const latestReadings = await prisma.reading.findMany({
-          where: {
-            apartmentId: { in: missingApartmentIds },
-            OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }],
-          },
-          orderBy: { readAt: 'desc' },
-          select: {
+        // PERF: antes era um único findMany SEM LIMITE, ordenado por data —
+        // trazia TODO o histórico de leituras dessas unidades (medidores IoT
+        // geram milhares por unidade) só para usar a mais recente. Agora busca
+        // apenas 1 leitura por unidade (índice apartmentId+readAt), em lotes.
+        const latestSelect = {
             id: true,
             apartmentId: true,
             reading: true,
@@ -365,8 +366,23 @@ export async function GET(req: NextRequest): Promise<Response> {
             readingDateNext: true,
             urlCover: true,
             registerName: true,
-          },
-        });
+        } as const;
+        const latestReadings: any[] = [];
+        const LOTE = 20;
+        for (let i = 0; i < missingApartmentIds.length; i += LOTE) {
+          const lote = missingApartmentIds.slice(i, i + LOTE);
+          const encontrados = await Promise.all(lote.map(aptId =>
+            prisma.reading.findFirst({
+              where: {
+                apartmentId: aptId,
+                OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }],
+              },
+              orderBy: { readAt: 'desc' },
+              select: latestSelect,
+            })
+          ));
+          for (const r of encontrados) if (r) latestReadings.push(r);
+        }
 
         for (const reading of latestReadings) {
           if (reading.apartmentId && !fallbackReadingsByApartment[reading.apartmentId]) {

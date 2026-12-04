@@ -2,6 +2,7 @@ import prisma from '@/lib/prisma';
 import { ContextType, PermissionableEntity, Prisma } from '@prisma/client';
 import { getUserContexts, getUserContextsForActionOnEntity, getUserContextsForEntity } from '@/lib/userContexts';
 import { cleanWhere } from './utils';
+import { apartmentIdsOfComplexes, apartmentIdsOfCompanies } from '@/lib/scope-ids';
 
 // MongoDB-safe "not deleted" filter — matches records where deletedAt is null
 // OR where the field was never set (absent in older MongoDB documents).
@@ -650,13 +651,16 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
                 console.warn('---- companies:', contexts.companyIds)
                 console.warn('MeterId:', where?.meterId)
                 // console.warn(JSON.stringify(readingsQuery, null, 2))
-                const readings = await prisma.reading.findMany({
-                    ...readingsQuery,
-                    take: take < 10000 ? take : 10000, // Permite até 10.000 registros para exportação de leituras
-                    skip: skip ? skip : 0,
-                    include: include ? include : undefined,
-                })
-                const readingsCount = await prisma.reading.count(({ where: { ...readingsQuery.where } }));
+                // PERF: lista e contagem em paralelo (antes eram sequenciais).
+                const [readings, readingsCount] = await Promise.all([
+                    prisma.reading.findMany({
+                        ...readingsQuery,
+                        take: take < 10000 ? take : 10000, // Permite até 10.000 registros para exportação de leituras
+                        skip: skip ? skip : 0,
+                        include: include ? include : undefined,
+                    }),
+                    prisma.reading.count(({ where: { ...readingsQuery.where } })),
+                ]);
                 console.log('------------------------------------LENGTH', readingsCount)
                 console.log(JSON.stringify({
                     userId,
@@ -713,21 +717,34 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
 
                 return { entity: dealershipReadings, totalCount: dealershipReadingsCount, error: null, status: 200 };
             case PermissionableEntity.apartmentConsumptionReport:
+                // PERF: os filtros relacionais `apartment.block.complexId` /
+                // `apartment.block.complex.companyId` faziam $lookup em toda a
+                // coleção de relatórios (COLLSCAN de ~360k docs). Pré-resolvemos os
+                // apartamentos do condomínio/empresa e filtramos por `apartmentId`
+                // (escalar, indexado) — mesmo conjunto de resultados.
+                const [ctxComplexAptIds, ctxCompanyAptIds, userComplexAptIds, userCompanyAptIds, extraComplexAptIds] = await Promise.all([
+                    contextType === ContextType.complex && contextId ? apartmentIdsOfComplexes([contextId]) : Promise.resolve([] as string[]),
+                    contextType === ContextType.company && contextId ? apartmentIdsOfCompanies([contextId]) : Promise.resolve([] as string[]),
+                    !hasSystemPermission && contexts.complexIds.length > 0 ? apartmentIdsOfComplexes(contexts.complexIds) : Promise.resolve([] as string[]),
+                    !hasSystemPermission && contexts.companyIds.length > 0 ? apartmentIdsOfCompanies(contexts.companyIds) : Promise.resolve([] as string[]),
+                    extraWhere?.complexId ? apartmentIdsOfComplexes([extraWhere.complexId]) : Promise.resolve([] as string[]),
+                ]);
+
                 const reportContextFilter = contextType === ContextType.apartment ? { apartmentId: contextId } :
                                             contextType === ContextType.block ? { blockId: contextId } :
-                                            contextType === ContextType.complex ? { OR: [{ complexId: contextId }, { apartment: { block: { complexId: contextId } } }] } :
-                                            contextType === ContextType.company ? { OR: [{ companyId: contextId }, { apartment: { block: { complex: { companyId: contextId } } } }] } : {};
+                                            contextType === ContextType.complex ? { OR: [{ complexId: contextId }, { apartmentId: { in: ctxComplexAptIds } }] } :
+                                            contextType === ContextType.company ? { OR: [{ companyId: contextId }, { apartmentId: { in: ctxCompanyAptIds } }] } : {};
 
                 const reportUserOr = hasSystemPermission ? undefined : [
                     ...(contexts.apartmentIds.length > 0 ? [{ apartmentId: { in: contexts.apartmentIds } }] : []),
                     ...(contexts.blockIds.length > 0 ? [{ blockId: { in: contexts.blockIds } }] : []),
-                    ...(contexts.complexIds.length > 0 ? [{ OR: [{ complexId: { in: contexts.complexIds } }, { apartment: { block: { complexId: { in: contexts.complexIds } } } }] }] : []),
-                    ...(contexts.companyIds.length > 0 ? [{ OR: [{ companyId: { in: contexts.companyIds } }, { apartment: { block: { complex: { companyId: { in: contexts.companyIds } } } } }] }] : []),
+                    ...(contexts.complexIds.length > 0 ? [{ OR: [{ complexId: { in: contexts.complexIds } }, { apartmentId: { in: userComplexAptIds } }] }] : []),
+                    ...(contexts.companyIds.length > 0 ? [{ OR: [{ companyId: { in: contexts.companyIds } }, { apartmentId: { in: userCompanyAptIds } }] }] : []),
                 ];
 
                 const mergedReportContext = {
                     ...reportContextFilter,
-                    ...(extraWhere?.complexId ? { OR: [{ complexId: extraWhere.complexId }, { apartment: { block: { complexId: extraWhere.complexId } } }] } : {}),
+                    ...(extraWhere?.complexId ? { OR: [{ complexId: extraWhere.complexId }, { apartmentId: { in: extraComplexAptIds } }] } : {}),
                     ...(extraWhere?.blockId ? { blockId: extraWhere.blockId } : {}),
                 };
                 
@@ -781,20 +798,23 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
                     })
                 }
 
-                const apartmentConsumptionReports = await prisma.apartmentConsumptionReport.findMany({
-                    ...apartmentConsumptionReportQuery,
-                    take: take < 2000 ? take : 2000, // Permite até 2.000 registros para exportação
-                    skip: skip ? skip : 0,
-                    include: include ? include : undefined,
-                    orderBy: orderBy === 'apartment.name' ? {
-                        apartment: {
-                            name: orderDirection as 'asc' | 'desc'
-                        }
-                    } : orderBy ? { [orderBy]: orderDirection } : undefined,
-                });
-                const apartmentConsumptionReportsCount = await prisma.apartmentConsumptionReport.count({ 
-                    where: cleanWhere({ ...apartmentConsumptionReportQuery.where, deletedAt: null }) 
-                });
+                // PERF: lista e contagem em paralelo (antes eram sequenciais).
+                const [apartmentConsumptionReports, apartmentConsumptionReportsCount] = await Promise.all([
+                    prisma.apartmentConsumptionReport.findMany({
+                        ...apartmentConsumptionReportQuery,
+                        take: take < 2000 ? take : 2000, // Permite até 2.000 registros para exportação
+                        skip: skip ? skip : 0,
+                        include: include ? include : undefined,
+                        orderBy: orderBy === 'apartment.name' ? {
+                            apartment: {
+                                name: orderDirection as 'asc' | 'desc'
+                            }
+                        } : orderBy ? { [orderBy]: orderDirection } : undefined,
+                    }),
+                    prisma.apartmentConsumptionReport.count({
+                        where: cleanWhere({ ...apartmentConsumptionReportQuery.where, deletedAt: null })
+                    }),
+                ]);
                 return { entity: apartmentConsumptionReports, totalCount: apartmentConsumptionReportsCount, error: null, status: 200 };
 
             // Users and Roles

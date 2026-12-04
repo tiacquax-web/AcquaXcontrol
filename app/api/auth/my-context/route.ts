@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { blockIdsOfComplexes } from '@/lib/scope-ids';
 import { validateUserSession } from '@/lib/users';
 import { checkUserSuspension } from '@/lib/services/suspension-service';
 
@@ -137,13 +138,18 @@ export async function GET(req: NextRequest): Promise<Response> {
             },
         });
 
+        // PERF: o filtro relacional `block.complexId` fazia $lookup em todos os
+        // apartamentos (~36k) a cada carregamento de página. Resolvemos os blocos
+        // dos condomínios antes e filtramos por `blockId` (escalar, indexado).
+        const complexBlockIds = isSystem ? [] : await blockIdsOfComplexes(allComplexIds);
+
         const apartments = isSystem ? [] : await prisma.apartment.findMany({
             where: {
                 AND: [
                     { OR: [
                         { id: { in: allApartmentIds } },
                         { blockId: { in: allBlockIds } },
-                        { block: { complexId: { in: allComplexIds } } }
+                        { blockId: { in: complexBlockIds } }
                     ]},
                     { OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] }
                 ]
