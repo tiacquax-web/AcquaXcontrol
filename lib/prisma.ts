@@ -214,4 +214,10 @@ export function isValidPermissionableEntity(value: string | null): value is Perm
   return value !== null && Object.values(PermissionableEntity).includes(value as PermissionableEntity);
 }
 
-export default globalForPrisma.prisma ?? prismaClientSingleton();
+// PERF: guarda a instância no escopo global para reaproveitar o mesmo pool de
+// conexões entre módulos/recargas (antes a atribuição faltava e cada import
+// novo podia abrir outro pool contra o MongoDB).
+const prisma = globalForPrisma.prisma ?? prismaClientSingleton();
+globalForPrisma.prisma = prisma;
+
+export default prisma;

@@ -33,16 +33,25 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'Sem permissão' }, { status: 403 });
   }
 
+  // PERF: antes era um filtro relacional (`apartment.block.complexId`), que faz
+  // $lookup em toda a coleção de relatórios. Resolvemos blocos → apartamentos
+  // (com os mesmos critérios de deletedAt) e filtramos por apartmentId (indexado).
+  const blocksOfComplex = await prisma.block.findMany({
+    where: { complexId, deletedAt: null },
+    select: { id: true },
+  });
+  const apartmentsOfComplex = blocksOfComplex.length === 0 ? [] : await prisma.apartment.findMany({
+    where: { blockId: { in: blocksOfComplex.map(b => b.id) }, deletedAt: null },
+    select: { id: true },
+  });
+
   // Buscar relatórios agrupados por bloco
-  const reports = await prisma.apartmentConsumptionReport.findMany({
+  const reports = apartmentsOfComplex.length === 0 ? [] : await prisma.apartmentConsumptionReport.findMany({
     where: {
       deletedAt: null,
       monthRef: month,
       yearRef: year,
-      apartment: {
-        deletedAt: null,
-        block: { complexId, deletedAt: null },
-      },
+      apartmentId: { in: apartmentsOfComplex.map(a => a.id) },
     },
     select: {
       consumption: true,

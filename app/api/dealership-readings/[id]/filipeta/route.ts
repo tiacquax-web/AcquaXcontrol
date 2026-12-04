@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
 import prisma from '@/lib/prisma';
+import { apartmentIdsOfBlocks } from '@/lib/scope-ids';
 
 // Helper function to get previous months
 const getPreviousMonths = (year: number, month: number, count: number) => {
@@ -86,20 +87,22 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // When BOTH blockId and apartmentId are provided, enforce both constraints so
     // the two dropdowns behave as fully independent, AND-combined filters.
     // When only one is provided, filter by that one alone.
-    const apartmentFilter = apartmentId && blockId
-      ? { id: apartmentId, blockId: blockId }   // both selected → AND-filter
-      : apartmentId
-        ? { id: apartmentId }                   // only apartment selected
-        : blockId
-          ? { blockId: blockId }                // only block selected
-          : undefined;                          // no filter
+    //
+    // PERF: antes era um filtro RELACIONAL (`apartment: { blockId }`), que no
+    // MongoDB faz $lookup em todos os relatórios antes de filtrar. Agora
+    // resolvemos os apartamentos do bloco e filtramos por `apartmentId`
+    // (escalar, indexado). Mesmo conjunto de resultados.
+    const blockApartmentIds = blockId ? await apartmentIdsOfBlocks([blockId]) : null;
+    const apartmentFilters: any[] = [];
+    if (apartmentId) apartmentFilters.push({ apartmentId });
+    if (blockApartmentIds) apartmentFilters.push({ apartmentId: { in: blockApartmentIds } });
 
     // deletedAt filter is handled globally by the Prisma soft-delete middleware —
     // do NOT add explicit { deletedAt: null } here (absent-key docs would be excluded).
     const currentReports = await prisma.apartmentConsumptionReport.findMany({
       where: {
         dealershipReadingId: dealershipReadingId,
-        ...(apartmentFilter ? { apartment: apartmentFilter } : {}),
+        ...(apartmentFilters.length > 0 ? { AND: apartmentFilters } : {}),
       },
       select: {
         id: true,
