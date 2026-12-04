@@ -11,7 +11,7 @@ import {
   Gauge, ShieldCheck, HousePlus, ReceiptText,
   ChartBarIncreasing, LayoutDashboard, GaugeCircle,
   Radio, UsersRound, Droplets, FileText, TrendingUp, BookOpen, ClipboardList,
-  MessageSquare, Lightbulb, Key, DatabaseZap, BellDot, Settings, Megaphone, Camera,
+  MessageSquare, Lightbulb, Key, DatabaseZap, BellDot, Settings, Megaphone, Camera, Archive,
 } from "lucide-react"
 import Image from "next/image"
 import { sidebarPermissionMap } from './sidebar-permission-map';
@@ -227,6 +227,14 @@ const items = [
     requiresCreate: true,
     requiresPhotoAdmin: true,
   },
+  {
+    title: "Gaveta de Leituras",
+    url: "/admin/arquivo-leituras",
+    icon: Archive,
+    group: 'Cadastros',
+    // Só equipe AcquaX (usuários de sistema), fora do preview de papéis.
+    requiresSystem: true,
+  },
 ]
 
 export function AppSidebar() {
@@ -275,9 +283,15 @@ export function AppSidebar() {
     requiresCreate?: boolean,
     requiresGL?: boolean,
     requiresPhotoAdmin?: boolean,
+    requiresSystem?: boolean,
   ) {
     // Dashboard sempre visível
     if (url === '/dashboard') return true;
+
+    // Abas só da equipe AcquaX (usuários de sistema), nunca no preview.
+    if (requiresSystem) {
+      return !isPreviewing && userContext?.isSystem === true;
+    }
 
     // Abas de dono (ex.: Fotos de Medidor) não entram no preview de papéis:
     // aparecem só para o e-mail admin logado de verdade.
@@ -337,7 +351,7 @@ export function AppSidebar() {
 
   const visibleGroups = groups.filter((group) =>
     items.some(
-      (item) => item.group === group && hasAnyPermission(item.url, (item as any).requiresCreate, (item as any).requiresGL, (item as any).requiresPhotoAdmin)
+      (item) => item.group === group && hasAnyPermission(item.url, (item as any).requiresCreate, (item as any).requiresGL, (item as any).requiresPhotoAdmin, (item as any).requiresSystem)
     )
   );
 
@@ -370,7 +384,7 @@ export function AppSidebar() {
                       .filter(
                         (item) =>
                           item.group === group &&
-                          hasAnyPermission(item.url, (item as any).requiresCreate, (item as any).requiresGL)
+                          hasAnyPermission(item.url, (item as any).requiresCreate, (item as any).requiresGL, undefined, (item as any).requiresSystem)
                       )
                       .map((item) => (
                         <SidebarMenuItem key={item.title}>
