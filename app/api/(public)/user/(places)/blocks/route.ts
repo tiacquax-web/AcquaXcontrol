@@ -90,7 +90,7 @@ export async function POST(req: NextRequest): Promise<Response> {
     try {
         // Validate user session
         const { userId, error: sessionError, status: sessionStatus } = await validateUserSession(req);
-        if (sessionError) return NextResponse.json({ sessionError }, { status: sessionStatus });
+        if (sessionError) return NextResponse.json({ error: sessionError }, { status: sessionStatus });
         if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
         // Parse request body
@@ -147,16 +147,50 @@ export async function POST(req: NextRequest): Promise<Response> {
                 validBlocks.push(block);
             }
             if (errors.length > 0) {
-                return NextResponse.json({ error: 'Falha na validação de um ou mais blocos.', details: errors }, { status: 400 });
+                const linhas = errors.slice(0, 5).map(e => `linha ${e.index + 2}: ${e.error}`).join('; ');
+                return NextResponse.json({ error: `Falha na validação de ${errors.length} bloco(s) — ${linhas}`, details: errors }, { status: 400 });
             }
-            console.log("Novo: Blocos válidos para cadastro:", validBlocks);
+
+            // Remove repetidos dentro da própria planilha e blocos que já existem
+            // no condomínio. Antes, qualquer nome repetido batia no índice único
+            // (name, complexId, deletedAt) e a importação inteira falhava com
+            // "Erro inesperado ao importar." — inclusive ao reimportar uma
+            // planilha que já tinha entrado em parte.
+            const normalize = (n: string) => n.trim().toLowerCase();
+            const targetComplexIds = [...new Set(validBlocks.map(b => b.complexId as string))];
+            const existingBlocks = await prisma.block.findMany({
+                where: { complexId: { in: targetComplexIds }, OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] },
+                select: { name: true, complexId: true }
+            });
+            const seen = new Set(existingBlocks.map(b => `${b.complexId}|${normalize(b.name)}`));
+            const toCreate: any[] = [];
+            const alreadyExisting: string[] = [];
+            const duplicatedInSheet: string[] = [];
+            for (const block of validBlocks) {
+                const key = `${block.complexId}|${normalize(block.name)}`;
+                if (seen.has(key)) {
+                    if (toCreate.some(b => `${b.complexId}|${normalize(b.name)}` === key)) duplicatedInSheet.push(block.name);
+                    else alreadyExisting.push(block.name);
+                    continue;
+                }
+                seen.add(key);
+                toCreate.push(block);
+            }
+
+            if (toCreate.length === 0) {
+                return NextResponse.json({ success: true, count: 0, skippedExisting: alreadyExisting, skippedDuplicated: duplicatedInSheet, entity: [] });
+            }
+
             try {
-                const { entity, error, status } = await bulkCreateEntity(userId, 'block', validBlocks);
+                const { entity, error, status } = await bulkCreateEntity(userId, 'block', toCreate);
                 if (error || !entity) {
                     return NextResponse.json({ error: error || 'Erro ao cadastrar blocos.' }, { status: status || 500 });
                 }
-                return NextResponse.json({ success: true, count: validBlocks.length, entity: entity || [] });
-            } catch (e) {
+                return NextResponse.json({ success: true, count: toCreate.length, skippedExisting: alreadyExisting, skippedDuplicated: duplicatedInSheet, entity: entity || [] });
+            } catch (e: any) {
+                if (e?.code === 'P2002') {
+                    return NextResponse.json({ error: 'Alguns blocos já existem neste condomínio. Atualize a página e tente de novo; os já cadastrados serão ignorados.' }, { status: 409 });
+                }
                 console.error('Erro inesperado no bulkCreateEntity:', e);
                 return serverError('blocks/bulk-create', e);
             }
