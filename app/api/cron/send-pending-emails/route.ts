@@ -22,7 +22,7 @@ import { generateFilipetaEmail } from '@/lib/services/filipeta-email-template';
 import { isBlockedEmailDomain } from '@/lib/services/filipeta-email-dispatcher';
 import { getConsumptionAnalysis } from '@/lib/services/consumption-analysis';
 import { buildFilipetaData, currentConsumptionOf, filipetaReportKey, previousMonthOf } from '@/lib/services/filipeta-context';
-import { buildManagementInsightEmail, cleanManagementInsightSubject, isManagementInsightJob } from '@/lib/services/management-insights-email';
+import { buildManagementInsightEmail, cleanManagementInsightSubject, isManagementInsightJob, MANAGEMENT_INSIGHT_PREFIX } from '@/lib/services/management-insights-email';
 import { buildWelcomeEmail, buildResetPasswordEmail } from '@/lib/services/transactional-email-templates';
 import { isWithinSendWindow, isReferenceCategory, SEND_WINDOW_MONTHS } from '@/lib/services/email-queue';
 
@@ -158,6 +158,34 @@ async function loadBatchContext(activeJobs: EmailJobRow[]) {
   return { reportMap, apartmentMap, complexMap, dealershipMap, previousReportMap, unitsByReading, alarmCounts };
 }
 
+/**
+ * Insight de gestão é um por destinatário, condomínio e mês. Devolve o motivo
+ * quando este job é repetido: já existe um enviado, ou existe outro pendente
+ * mais antigo (esse é o "oficial"; escolher sempre o mais antigo evita que
+ * duas execuções paralelas mandem cada uma um dos repetidos).
+ */
+async function findInsightDuplicateReason(job: EmailJobRow): Promise<string | null> {
+  const siblings = await prisma.emailJob.findMany({
+    where: {
+      id: { not: job.id },
+      complexId: job.complexId,
+      monthRef: job.monthRef,
+      yearRef: job.yearRef,
+      toEmail: { equals: job.toEmail, mode: 'insensitive' },
+      subject: { contains: MANAGEMENT_INSIGHT_PREFIX },
+      status: { in: ['pending', 'sent'] },
+    },
+    select: { id: true, status: true, createdAt: true },
+  });
+  if (siblings.some(s => s.status === 'sent')) return 'Duplicado: insight do mês já enviado a este destinatário';
+  const mine = new Date(job.createdAt).getTime();
+  const olderPending = siblings.some(s => {
+    const t = new Date(s.createdAt).getTime();
+    return t < mine || (t === mine && s.id < job.id);
+  });
+  return olderPending ? 'Duplicado: outro insight do mês na fila para este destinatário' : null;
+}
+
 /** Monta e envia um job. Erros ficam registrados no próprio job (por destinatário). */
 async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutcome> {
   const { reportMap, apartmentMap, complexMap, dealershipMap, previousReportMap, unitsByReading, alarmCounts } = ctx;
@@ -244,6 +272,17 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
       if (!job.complexId) {
         await prisma.emailJob.update({ where: { id: job.id }, data: { status: 'failed', errorMessage: 'Insight sem condomínio associado' } });
         return 'failed';
+      }
+
+      // Um insight por destinatário por condomínio/mês. Se o gatilho criou
+      // jobs repetidos (vários salvamentos ao mesmo tempo), só o mais antigo sai.
+      const duplicateReason = await findInsightDuplicateReason(job);
+      if (duplicateReason) {
+        await prisma.emailJob.update({
+          where: { id: job.id },
+          data: { status: 'skipped', errorMessage: duplicateReason, sentAt: new Date() },
+        });
+        return 'skipped';
       }
 
       const insight = await buildManagementInsightEmail(job.complexId, job.monthRef, job.yearRef, job.toName);
