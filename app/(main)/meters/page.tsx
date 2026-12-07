@@ -6,7 +6,7 @@ import type React from "react"
 import { useEffect, useState } from "react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { ArrowLeftRight, Building, Building2, DoorClosed, Download, Gauge, HousePlus, Link2, Plus, Search, Upload } from "lucide-react"
+import { ArrowLeftRight, Building, FileStack, Building2, DoorClosed, Download, Gauge, HousePlus, Link2, Plus, Search, Upload } from "lucide-react"
 import { useMeters, useMeterMutations } from "@/hooks/useMeters"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge"
 import { useToast } from "@/hooks/use-toast"
 import MeterModal from "./meters-modal"
 import MigrateTypeModal from "./migrate-type-modal"
+import RebuildReportsModal from "./rebuild-reports-modal"
 import { ImportMetersDialog } from "@/components/import-meters-dialog"
 import type { Apartment, Block, Company, Complex, Meter } from "@prisma/client"
 import { MeterFull } from "@/types/fullTypes"
@@ -77,6 +78,7 @@ export default function MetersPage() {
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
   const [isUpdateGlIdDialogOpen, setIsUpdateGlIdDialogOpen] = useState(false)
   const [isMigrateTypeOpen, setIsMigrateTypeOpen] = useState(false)
+  const [isRebuildOpen, setIsRebuildOpen] = useState(false)
   const [exportLoading, setExportLoading] = useState(false)
   const { toast } = useToast()
 
@@ -206,6 +208,9 @@ export default function MetersPage() {
               </Button>
               <Button variant="outline" onClick={() => setIsMigrateTypeOpen(true)} title="Trocar o tipo de medição (ex.: Gás para Água Quente) mantendo chassi e leituras">
                 <ArrowLeftRight className="mr-2 h-4 w-4" /> Migrar tipo
+              </Button>
+              <Button variant="outline" onClick={() => setIsRebuildOpen(true)} title="Criar as contas por unidade a partir das leituras já salvas (ex.: depois de migrar o tipo)">
+                <FileStack className="mr-2 h-4 w-4" /> Contas pelas leituras
               </Button>
             </div>
           </CardHeader>
@@ -569,6 +574,11 @@ export default function MetersPage() {
           const hasContext = filters.company?.id || filters.complex?.id || filters.block?.id || filters.apartment?.id;
           if (hasContext) refetch();
         }}
+      />
+      <RebuildReportsModal
+        isOpen={isRebuildOpen}
+        onClose={() => setIsRebuildOpen(false)}
+        initialComplex={filters.complex}
       />
       {/* Dialog para vincular glId em medidores existentes (apenas chassi + gl_id) */}
       {isUpdateGlIdDialogOpen && (

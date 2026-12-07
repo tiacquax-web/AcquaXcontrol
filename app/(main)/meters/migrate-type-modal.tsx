@@ -147,7 +147,7 @@ export default function MigrateTypeModal({ isOpen, onClose, onDone, initialCompl
             const d = res.data
             const parts = [`${d.metersUpdated} medidor(es) agora são ${UTILITY_LABELS[to]}`]
             if (includeBills) parts.push(`${d.dealershipReadingsUpdated} conta(s) da concessionária e ${d.reportsUpdated} conta(s) por unidade atualizadas`)
-            toast({ title: "Tipo migrado", description: `${parts.join("; ")}. Chassi, leituras e histórico continuam iguais.` })
+            toast({ title: "Tipo migrado", description: `${parts.join("; ")}. Chassi, leituras e histórico continuam iguais. Se o Levantamento ficar vazio, use "Contas pelas leituras".` })
             onDone?.()
             await loadPreview()
         } catch (err: any) {
