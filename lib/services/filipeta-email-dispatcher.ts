@@ -193,8 +193,8 @@ export async function createEmailJobForReport(
       });
     }
 
-    // O envio é feito pelo cron /api/cron/send-pending-emails, que respeita
-    // o ritmo humano (intervalo aleatório de 25-90s entre e-mails).
+    // O envio é feito por /api/cron/send-pending-emails, disparado logo após
+    // o salvamento, em paralelo e sem intervalo entre e-mails.
   }
 
   return { created, skipped: 0, total: validRecipients.length };

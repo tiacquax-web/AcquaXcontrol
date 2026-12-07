@@ -24,6 +24,7 @@ import { hash } from 'bcryptjs';
 import * as XLSX from 'xlsx';
 import { isEmailConfigured } from '@/lib/services/email-service';
 import { enqueueEmail } from '@/lib/services/email-queue';
+import { scheduleEmailQueueProcessing } from '@/lib/services/email-queue-trigger';
 import { isBlockedEmailDomain } from '@/lib/services/filipeta-email-dispatcher';
 import { ContextType } from '@prisma/client';
 import crypto from 'crypto';
@@ -331,6 +332,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       results.push({ row: i + 1, aptName, email, status: 'created', message: emailMessage });
       created++;
     }
+
+    // Dispara o envio das boas-vindas na hora (sem esperar a próxima janela do cron).
+    if (emailsSent > 0) scheduleEmailQueueProcessing(req, 'bulk-import');
 
     return NextResponse.json({
       summary: { total: results.length, created, updated, linked, skipped, errors, emailsSent, emailsSkipped },

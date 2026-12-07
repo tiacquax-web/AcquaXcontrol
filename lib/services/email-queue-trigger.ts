@@ -5,7 +5,7 @@ import { enqueueManagementInsightJobs } from '@/lib/services/management-insights
 /**
  * Agenda uma execução imediata do processador de e-mails depois que a resposta
  * do salvamento foi enviada. O cron continua sendo o mecanismo de recuperação,
- * mas o usuário não precisa esperar até a próxima janela de 10 minutos.
+ * mas o usuário não precisa esperar até a próxima janela de 5 minutos.
  */
 export function scheduleEmailQueueProcessing(req: NextRequest, reason: string, dealershipReadingIds: string[] = []) {
   after(async () => {
