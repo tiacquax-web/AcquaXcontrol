@@ -9,7 +9,7 @@
  *   B2_KEY_ID, B2_APP_KEY, B2_BUCKET, B2_REGION, B2_ENDPOINT (opcional)
  */
 
-import { S3Client, PutObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 
 export const CDN_HOST = 'cdn.acquaxcontrol.com.br';
 export const CDN_ORIGIN = `https://${CDN_HOST}`;
@@ -106,5 +106,22 @@ export async function photoExists(key: string): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Baixa o objeto direto do bucket (sem passar pelo CDN). Usado pelas
+ * miniaturas: o CDN hoje e servido por uma funcao do AcquaX Field, sem cache,
+ * entao ir direto ao B2 e mais rapido. Retorna null se nao existir.
+ */
+export async function getPhoto(key: string): Promise<Buffer | null> {
+  try {
+    const out = await getClient().send(new GetObjectCommand({ Bucket: process.env.B2_BUCKET!, Key: key }));
+    if (!out.Body) return null;
+    const bytes = await (out.Body as any).transformToByteArray();
+    return Buffer.from(bytes);
+  } catch (e: any) {
+    if (e?.name === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404) return null;
+    throw e;
   }
 }

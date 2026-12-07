@@ -1,6 +1,7 @@
 // Build Version: 1.0.2 - Force redeploy: 2026-08-18 22:17
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import { normalizePhotoUrl } from "./photo-url"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -374,6 +375,9 @@ export function sanitizeImageUrl(url: string | null | undefined): string {
   if (!url) {
     return '';
   }
+  // Fotos vindas do AcquaX Field chegam como rota interna dele
+  // ("/api/arquivo/...", relativa): troca pelo endereço público do CDN.
+  url = normalizePhotoUrl(url);
   try {
     // 1. Decode first to prevent double-encoding of already-encoded URLs
     const decoded = decodeURIComponent(url);
