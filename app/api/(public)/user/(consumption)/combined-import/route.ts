@@ -1,5 +1,5 @@
 import { utilityFromText, UTILITY_LABELS } from '@/lib/utility-types';
-import { normalizeChassi } from '@/lib/chassi';
+import { normalizeChassi, findSimilarChassi } from '@/lib/chassi';
 import { NextRequest, NextResponse, after } from "next/server";
 import prisma from "@/lib/prisma";
 import { validateUserSession } from "@/lib/users";
@@ -285,12 +285,29 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
             const wantedChassi = normalizeChassi(r.registerName);
             const sameRegister = apartment.meters.filter(m => wantedChassi && normalizeChassi(m.register) === wantedChassi);
             const wantedUtility = utilityFromText(dealershipReading.type) ?? 'water';
-            const meter =
+            let registerName = r.registerName;
+            let meter =
               sameRegister.find(m => {
                 const tm = (m as any).typeMeter;
                 return tm && (utilityFromText(tm.name) ?? utilityFromText(tm.acronym)) === wantedUtility;
               }) ??
               sameRegister.find(m => isMeterOfUtility(m, dealershipReading.type as any));
+            // Chassi digitado com erro (ex.: "JDE201" para "JADE201"): se o chassi não existe
+            // em nenhum lugar do condomínio e só UM medidor desse tipo no apartamento tem
+            // chassi quase igual (1 caractere de diferença), associa a ele e avisa.
+            if (!meter && sameRegister.length === 0 && wantedChassi && !metersByChassi.has(wantedChassi)) {
+              const ofType = (apartment.meters as any[]).filter(m => isMeterOfUtility(m, dealershipReading.type as any) && m.register);
+              const similar = findSimilarChassi(r.registerName, ofType);
+              if (similar) {
+                meter = similar;
+                registerName = similar.register;
+                result.warnings.push({
+                  row: lineNumber,
+                  type: 'reading',
+                  message: `Chassi "${r.registerName}" não existe no cadastro; leitura associada ao medidor "${similar.register}" do apartamento ${row.bloco}/${row.apartamento} (chassi quase igual). Confira e corrija a planilha.`
+                });
+              }
+            }
             if (!meter) {
               result.warnings.push({
                 row: lineNumber,
@@ -340,7 +357,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
               companyId: apartment.block?.complex?.companyId ?? apartment.companyId ?? null,
               isManualReading: r.isManualReading,
               isPreReading: r.isPreReading,
-              registerName: r.registerName,
+              registerName,
               nextReadingDate: r.nextReadingDate,
               urlCover: r.urlCover,
               createdByUserId: userId,
