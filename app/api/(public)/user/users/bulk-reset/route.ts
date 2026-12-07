@@ -21,6 +21,7 @@ import prisma from '@/lib/prisma';
 import { ContextType } from '@prisma/client';
 import { isEmailConfigured } from '@/lib/services/email-service';
 import { enqueueEmail } from '@/lib/services/email-queue';
+import { scheduleEmailQueueProcessing } from '@/lib/services/email-queue-trigger';
 import { isBlockedEmailDomain } from '@/lib/services/filipeta-email-dispatcher';
 
 const BATCH_SIZE = 50; // resetar em lotes para não sobrecarregar o banco
@@ -284,6 +285,9 @@ export async function POST(req: NextRequest): Promise<Response> {
                 }
             }
         }
+
+        // Dispara o envio na hora (sem esperar a próxima janela do cron).
+        if (emailsSent > 0) scheduleEmailQueueProcessing(req, 'bulk-reset');
 
         return NextResponse.json({
             success: errorCount === 0,

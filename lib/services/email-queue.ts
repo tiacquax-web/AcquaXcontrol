@@ -2,8 +2,8 @@
  * lib/services/email-queue.ts
  *
  * Fila única de e-mails (EmailJob). Tudo que é envio em lote entra aqui e sai
- * pelo cron /api/cron/send-pending-emails, que respeita um ritmo "humano"
- * (intervalo aleatório entre um envio e outro).
+ * pelo processador /api/cron/send-pending-emails, disparado logo após a ação
+ * (e a cada 5 min pelo cron), que envia em paralelo, sem intervalo.
  *
  * Categorias:
  *  - reset    → senha redefinida (prioridade 0: sai antes de tudo)

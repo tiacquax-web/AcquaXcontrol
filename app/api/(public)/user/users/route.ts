@@ -6,6 +6,7 @@ import { ContextType } from "@prisma/client"
 import { NextRequest, NextResponse } from "next/server"
 import { sendEmail, isEmailConfigured } from '@/lib/services/email-service';
 import { enqueueEmail } from '@/lib/services/email-queue';
+import { scheduleEmailQueueProcessing } from '@/lib/services/email-queue-trigger';
 import { generateWelcomeEmail } from '@/lib/services/welcome-email-template';
 import { isBlockedEmailDomain } from '@/lib/services/filipeta-email-dispatcher';
 
@@ -346,6 +347,9 @@ export async function POST(req: NextRequest): Promise<Response> {
                 } else {
                     emailErrors = result.success.length;
                 }
+
+                // Dispara o envio das boas-vindas na hora (sem esperar a próxima janela do cron).
+                if (emailsSent > 0) scheduleEmailQueueProcessing(req, 'bulk-residents');
 
                 console.timeEnd('------------- Creating bulk residents users');
                 return NextResponse.json({
