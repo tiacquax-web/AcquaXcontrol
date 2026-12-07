@@ -64,7 +64,20 @@ export async function enqueueManagementInsightJobs(
     select: { id: true, toEmail: true, status: true },
   });
 
-  const failed = existing.filter((job) => job.status === 'failed' || job.status === 'skipped');
+  // Só reprocessa falha de verdade, e só se o destinatário ainda não recebeu o
+  // insight do mês. ('skipped' inclui os repetidos descartados no envio: reabrir
+  // esses fazia o mesmo e-mail sair de novo a cada salvamento de relatório.)
+  const sentEmails = new Set(
+    existing.filter((job) => job.status === 'sent').map((job) => job.toEmail.toLowerCase()),
+  );
+  const retried = new Set<string>();
+  const failed = existing.filter((job) => {
+    if (job.status !== 'failed') return false;
+    const key = job.toEmail.toLowerCase();
+    if (sentEmails.has(key) || retried.has(key)) return false;
+    retried.add(key);
+    return true;
+  });
   for (const job of failed) {
     await prisma.emailJob.update({
       where: { id: job.id },
@@ -74,7 +87,7 @@ export async function enqueueManagementInsightJobs(
 
   const activeEmails = new Set(
     existing
-      .filter((job) => job.status === 'pending' || job.status === 'sent' || job.status === 'failed' || job.status === 'skipped')
+      .filter((job) => ['pending', 'sent', 'failed', 'skipped', 'cancelled'].includes(job.status))
       .map((job) => job.toEmail.toLowerCase()),
   );
 
@@ -97,6 +110,8 @@ export async function enqueueManagementInsightJobs(
       complexId: reading.complexId,
       apartmentId: null,
       status: 'pending' as const,
+      category: 'insight',
+      priority: 6,
       createdByUserId: createdByUserId || null,
     }));
   }
