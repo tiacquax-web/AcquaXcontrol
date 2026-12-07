@@ -115,6 +115,9 @@ export async function middleware(req: NextRequest) {
       res.headers.set('Retry-After', '60');
       return addSecurityHeaders(res);
     }
+  } else if (pathname.startsWith('/api/fotos/thumb')) {
+    // Miniaturas de foto: uma tela do Levantamento pede dezenas de uma vez e
+    // quase todas saem do cache da Vercel — não contam no limite da API.
   } else if (pathname.startsWith('/api/')) {
     if (!rateLimit(ip, 300, 60_000)) {
       const res = new NextResponse(

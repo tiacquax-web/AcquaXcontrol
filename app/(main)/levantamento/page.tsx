@@ -26,6 +26,7 @@ import { useUserContext } from '@/hooks/useUserContext';
 import { useRolePreview } from '@/contexts/RolePreviewContext';
 import { MeterReportItem } from '@/hooks/useMeterReport';
 import { sanitizeImageUrl, getUtilityConsumption, getUtilityTotalValue } from '@/lib/utils';
+import { photoThumbUrl } from '@/lib/photo-url';
 import { UTILITY_ACCENTS, type UtilityAccent } from '@/lib/utility-colors';
 import { UTILITY_KEYS, UTILITY_LABELS, UTILITY_UNITS, UTILITY_VALUE_LABELS, isUtilityKey, type UtilityKey } from '@/lib/utility-types';
 
@@ -177,7 +178,7 @@ function MeterPhoto({ url, alt, monthLabel }: { url: string; alt?: string; month
           title="Ver foto completa"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt={alt ?? 'Medidor'} className="w-full h-full object-contain" />
+          <img src={photoThumbUrl(url, 160)} alt={alt ?? 'Medidor'} className="w-full h-full object-contain" loading="lazy" decoding="async" />
           <div className="absolute bottom-0 inset-x-0 bg-black/50 text-white text-[9px] text-center py-0.5">
             ampliar
           </div>
@@ -188,9 +189,10 @@ function MeterPhoto({ url, alt, monthLabel }: { url: string; alt?: string; month
       {/* ── IMPRESSÃO: img nativo tamanho grande, sempre visível ── */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={url}
+        src={photoThumbUrl(url, 400)}
         alt={alt ?? 'Medidor'}
         className="levantamento-photo-print"
+        decoding="async"
       />
 
       {/* ── Modal tela cheia (oculto no print via CSS) ── */}
@@ -284,8 +286,9 @@ function MeterPhotoCard({
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={photoUrl}
+              src={photoThumbUrl(photoUrl, 800)}
               alt={`Medidor ${label}`}
+              decoding="async"
               className="morador-meter-photo w-full object-contain"
               style={{ maxHeight: '280px', minHeight: '220px' }}
             />
