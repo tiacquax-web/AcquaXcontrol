@@ -5,13 +5,14 @@ import type React from "react"
 import { useEffect, useState } from "react"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Building2, Download, Loader2, MapPin, Plus, Search } from "lucide-react"
+import { Building2, Download, Loader2, MapPin, PencilLine, Plus, Search } from "lucide-react"
 import { useApartments, useApartmentMutations } from "@/hooks/useApartments"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { useToast } from "@/hooks/use-toast"
 import ApartmentModal from "./apartments-modal"
+import BulkRenameModal from "./bulk-rename-modal"
 import type { Apartment } from "@prisma/client"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Pagination, PaginationContent, PaginationItem, PaginationLink, PaginationPrevious, PaginationNext, PaginationEllipsis } from '@/components/ui/pagination';
@@ -29,6 +30,7 @@ export default function ApartmentsPage() {
     const { createApartment, updateApartment, deleteApartment, error: mutationError } = useApartmentMutations()
     const [exportLoading, setExportLoading] = useState(false)
     const [isModalOpen, setIsModalOpen] = useState(false)
+    const [isRenameOpen, setIsRenameOpen] = useState(false)
     const [currentApartment, setCurrentApartment] = useState<Apartment | null>(null)
     const { toast } = useToast()
 
@@ -174,6 +176,9 @@ export default function ApartmentsPage() {
                         <Button variant="outline" onClick={handleExportApartments} disabled={exportLoading}>
                             {exportLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Download className="mr-2 h-4 w-4" />}
                             Exportar
+                        </Button>
+                        <Button variant="outline" onClick={() => setIsRenameOpen(true)}>
+                            <PencilLine className="mr-2 h-4 w-4" /> Renomear em massa
                         </Button>
                         <Button onClick={handleAddApartment}>
                             <Plus className="mr-2 h-4 w-4" /> Adicionar Apartamento
@@ -370,6 +375,13 @@ export default function ApartmentsPage() {
                 onClose={() => setIsModalOpen(false)}
                 onSave={handleSaveApartment}
                 apartment={currentApartment}
+            />
+
+            <BulkRenameModal
+                isOpen={isRenameOpen}
+                onClose={() => setIsRenameOpen(false)}
+                onDone={refetch}
+                initialComplex={selectedComplex}
             />
         </div>
     )
