@@ -12,6 +12,7 @@ import {
   MONTH_NAMES_MAP
 } from "@/types/combined-import";
 import { randomUUID } from 'crypto';
+import { withWriteConflictRetry, chunkArray } from "@/lib/prisma-retry";
 import { createEmailJobsForDealershipReading } from "@/lib/services/filipeta-email-dispatcher";
 
 // Importação de 288+ linhas pode levar mais de 60s (default Vercel) devido às
@@ -459,6 +460,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     const policy: 'skip' | 'link' | 'replace' = (conflictPolicy === 'skip' || conflictPolicy === 'link') ? conflictPolicy : 'replace';
     const toSoftDeleteReadingIds: string[] = [];
+    const replacedReadingIdByKey = new Map<string, string>(); // key -> leitura antiga que será substituída
     const readingKeyToId = new Map<string, string>();
 
     // Filtrar apenas leituras que não existem ainda, respeitando a política de conflito
@@ -477,7 +479,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       }
       if (policy === 'replace') {
         const exId = existingReadingsIdMap.get(rc.key);
-        if (exId) toSoftDeleteReadingIds.push(exId);
+        if (exId) {
+          toSoftDeleteReadingIds.push(exId);
+          replacedReadingIdByKey.set(rc.key, exId);
+        }
         result.warnings.push({ row: rc.lineNumber, type: 'reading', message: `Leitura existente será substituída (${rc.readAtDate}).` });
         return true; // cria nova após soft-delete
       }
@@ -655,32 +660,68 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     // ===== EXECUTAR ESCRITAS =====
     console.log(`[IMPORT] Step 7: Writes — ${newReadingCandidates.length} new readings, ${reportCreates.length} report creates, ${reportUpdates.length} report updates, ${toSoftDeleteReadingIds.length} soft-deletes`);
-    // Soft-delete existentes quando policy = replace
-    if (toSoftDeleteReadingIds.length > 0) {
-      try {
-        console.time("⏱️ Soft delete existing readings");
-        await prisma.reading.updateMany({
-          where: { id: { in: toSoftDeleteReadingIds } },
-          data: { deletedAt: new Date(), updatedByUserId: userId, updatedAt: new Date() }
-        });
-        console.timeEnd("⏱️ Soft delete existing readings");
-      } catch (error) {
-        result.errors.push({ row: 0, type: 'reading', message: `Falha ao substituir leituras existentes: ${error instanceof Error ? error.message : 'Erro desconhecido'}` });
-      }
-    }
-    // Leituras
+    // Leituras novas primeiro, em lotes pequenos e com retry em write conflict.
+    // No MongoDB cada createMany roda numa transação; um lote único e grande
+    // colidia com outras escritas simultâneas ("write conflict") e a importação
+    // inteira das leituras falhava. Lotes menores + retry resolvem; se um lote
+    // ainda assim falhar, só aquelas linhas ficam de fora.
+    const READING_BATCH_SIZE = 100;
+    const failedReadingIds = new Set<string>();
     if (newReadingCandidates.length > 0) {
-      try {
-        console.time("⏱️ Create new readings");
-        await prisma.reading.createMany({ data: newReadingCandidates.map(rc => rc.data) });
-        result.readingsCreated = newReadingCandidates.length;
-        console.timeEnd("⏱️ Create new readings");
-      } catch (error) {
-        result.errors.push({
-          row: 0,
-          type: 'reading',
-          message: `Falha em createMany de leituras: ${error instanceof Error ? error.message : 'Erro desconhecido'}`
-        });
+      console.time("⏱️ Create new readings");
+      for (const batch of chunkArray(newReadingCandidates, READING_BATCH_SIZE)) {
+        try {
+          await withWriteConflictRetry(
+            () => prisma.reading.createMany({ data: batch.map(rc => rc.data) }),
+            'combined-import createMany readings'
+          );
+          result.readingsCreated += batch.length;
+        } catch (error) {
+          batch.forEach(rc => failedReadingIds.add(rc.id));
+          const firstLine = Math.min(...batch.map(rc => rc.lineNumber));
+          const lastLine = Math.max(...batch.map(rc => rc.lineNumber));
+          result.errors.push({
+            row: firstLine,
+            type: 'reading',
+            message: `Não foi possível gravar as leituras das linhas ${firstLine} a ${lastLine} (${batch.length} leituras). Importe a planilha novamente. Detalhe: ${error instanceof Error ? error.message : 'Erro desconhecido'}`
+          });
+        }
+      }
+      console.timeEnd("⏱️ Create new readings");
+    }
+
+    // Soft-delete das leituras antigas (policy = replace) somente quando a nova
+    // leitura correspondente foi gravada — assim uma falha não apaga a antiga.
+    const softDeleteIds = failedReadingIds.size === 0
+      ? toSoftDeleteReadingIds
+      : newReadingCandidates
+          .filter(rc => !failedReadingIds.has(rc.id) && replacedReadingIdByKey.has(rc.key))
+          .map(rc => replacedReadingIdByKey.get(rc.key)!);
+    if (softDeleteIds.length > 0) {
+      console.time("⏱️ Soft delete existing readings");
+      for (const ids of chunkArray(softDeleteIds, 200)) {
+        try {
+          await withWriteConflictRetry(
+            () => prisma.reading.updateMany({
+              where: { id: { in: ids } },
+              data: { deletedAt: new Date(), updatedByUserId: userId, updatedAt: new Date() }
+            }),
+            'combined-import soft-delete readings'
+          );
+        } catch (error) {
+          result.errors.push({ row: 0, type: 'reading', message: `Falha ao substituir leituras existentes: ${error instanceof Error ? error.message : 'Erro desconhecido'}` });
+        }
+      }
+      console.timeEnd("⏱️ Soft delete existing readings");
+    }
+
+    // Não vincular relatórios a leituras que não chegaram a ser gravadas.
+    if (failedReadingIds.size > 0) {
+      for (const rc of reportCreates) {
+        if (rc.lastReadingId && failedReadingIds.has(rc.lastReadingId)) rc.lastReadingId = null;
+      }
+      for (const upd of reportUpdates) {
+        if (upd.data?.lastReadingId && failedReadingIds.has(upd.data.lastReadingId)) delete upd.data.lastReadingId;
       }
     }
 
@@ -688,7 +729,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     if (reportCreates.length > 0) {
       try {
         console.time("⏱️ Create new reports");
-        await prisma.apartmentConsumptionReport.createMany({ data: reportCreates });
+        await withWriteConflictRetry(
+          () => prisma.apartmentConsumptionReport.createMany({ data: reportCreates }),
+          'combined-import createMany reports'
+        );
         result.reportsCreated = reportCreates.length;
         console.timeEnd("⏱️ Create new reports");
       } catch (error) {
@@ -709,7 +753,10 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         const batchPromises = batch.map(async (upd) => {
           try {
             const sanitized = sanitizeUpdateData(upd.data);
-            await prisma.apartmentConsumptionReport.update({ where: { id: upd.id }, data: sanitized });
+            await withWriteConflictRetry(
+              () => prisma.apartmentConsumptionReport.update({ where: { id: upd.id }, data: sanitized }),
+              'combined-import update report'
+            );
             return true;
           } catch (err: any) {
             result.errors.push({
