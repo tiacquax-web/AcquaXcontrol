@@ -127,7 +127,8 @@ export function buildFilipetaData(args: {
     rateioValue: report?.partial ?? null,
     kiteCarConsumption: report?.kiteCarConsumption ?? undefined,
     kiteCarCost: report?.kiteCarCost ?? undefined,
-    utilityType: report?.utilityType || undefined,
+    // Relatórios antigos não têm utilityType: usa o tipo da conta.
+    utilityType: report?.utilityType || dealership?.type || undefined,
     readingDate: readingDate ? String(readingDate) : undefined,
     nextReadingDate: report?.lastReading?.nextReadingDate || dealership?.readingDateNext || undefined,
     periodStart,
