@@ -113,11 +113,20 @@ function generateEconomyTip(analysis?: ConsumptionAnalysis, utilityType?: string
   return undefined;
 }
 
+/** Cores do selo "Tipo de consumo", para diferenciar os extratos à primeira vista. */
+const UTILITY_THEME: Record<UtilityKind, { bg: string; border: string; fg: string }> = {
+  water: { bg: '#e0f2fe', border: '#bae6fd', fg: '#075985' },
+  hot_water: { bg: '#ffedd5', border: '#fed7aa', fg: '#9a3412' },
+  gas: { bg: '#fef3c7', border: '#fde68a', fg: '#854d0e' },
+  energy: { bg: '#ede9fe', border: '#ddd6fe', fg: '#5b21b6' },
+};
+
 export function generateFilipetaEmail(data: FilipetaEmailData): { subject: string; html: string; text: string } {
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://www.acquaxcontrol.com.br';
   const monthName = MONTH_NAMES[parseInt(data.monthRef, 10) - 1] || data.monthRef;
   const utilityLabel = utilityLabelOf(data.utilityType);
   const unit = utilityUnit(data.utilityType);
+  const theme = UTILITY_THEME[utilityKind(data.utilityType)];
 
   const fmtCurrency = (v: number | null | undefined) =>
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(v || 0);
@@ -192,15 +201,19 @@ export function generateFilipetaEmail(data: FilipetaEmailData): { subject: strin
 <table width="640" cellpadding="0" cellspacing="0" style="max-width:640px;background:#fff;border:1px solid #d7dee6;border-radius:8px;overflow:hidden;">
   <tr><td style="padding:18px 24px;background:#fff;border-bottom:1px solid #d7dee6;">
     <p style="margin:0;color:#075985;font-size:20px;font-weight:700;">AcquaX do Brasil</p>
-    <p style="margin:4px 0 0;color:#64748b;font-size:12px;">Extrato de consumo individual</p>
+    <p style="margin:4px 0 0;color:#64748b;font-size:12px;">Extrato de consumo individual de ${utilityLabel}</p>
+  </td></tr>
+  <tr><td style="padding:14px 24px;background:${theme.bg};border-bottom:1px solid ${theme.border};">
+    <p style="margin:0;font-size:11px;letter-spacing:.5px;text-transform:uppercase;color:${theme.fg};">Tipo de consumo</p>
+    <p style="margin:2px 0 0;font-size:20px;font-weight:700;color:${theme.fg};">${utilityLabel}</p>
   </td></tr>
   <tr><td style="padding:24px 24px 8px;">
     <p style="margin:0 0 12px;font-size:16px;font-weight:700;color:#111827;">Prezado(a) ${residentName},</p>
-    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">Seguem abaixo os dados de consumo da unidade <strong>${apartmentName}</strong> do bloco <strong>${blockName}</strong> do condomínio <strong>${complexName}</strong>, referentes ao período de <strong>${monthYear}</strong>.</p>
+    <p style="margin:0 0 18px;font-size:14px;line-height:1.6;color:#475569;">Seguem abaixo os dados de consumo de <strong>${utilityLabel}</strong> da unidade <strong>${apartmentName}</strong> do bloco <strong>${blockName}</strong> do condomínio <strong>${complexName}</strong>, referentes ao período de <strong>${monthYear}</strong>.</p>
   </td></tr>
   <tr><td style="padding:0 24px 18px;">
     <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;">
-      <tr><td colspan="3" style="padding:9px 12px;background:#6b7280;color:#fff;text-align:center;font-size:14px;font-weight:700;">Consumo individual</td></tr>
+      <tr><td colspan="3" style="padding:9px 12px;background:#6b7280;color:#fff;text-align:center;font-size:14px;font-weight:700;">Consumo individual de ${utilityLabel}</td></tr>
       <tr style="background:#f8fafc;"><th style="padding:8px;border-right:1px solid #cbd5e1;font-size:12px;">Índice inicial</th><th style="padding:8px;border-right:1px solid #cbd5e1;font-size:12px;">Índice final</th><th style="padding:8px;font-size:12px;">Consumo no período</th></tr>
       <tr><td style="padding:9px;text-align:center;border-right:1px solid #cbd5e1;font-size:13px;">${fmtNumber(data.initialReading, 3)} ${unit}</td><td style="padding:9px;text-align:center;border-right:1px solid #cbd5e1;font-size:13px;">${fmtNumber(data.finalReading, 3)} ${unit}</td><td style="padding:9px;text-align:center;font-size:13px;font-weight:700;color:#075985;">${fmtNumber(individualConsumption, 3)} ${unit}</td></tr>
       <tr style="background:#f8fafc;"><th style="padding:8px;border-top:1px solid #cbd5e1;border-right:1px solid #cbd5e1;font-size:12px;">Consumo total</th><th style="padding:8px;border-top:1px solid #cbd5e1;border-right:1px solid #cbd5e1;font-size:12px;">Valor consumido</th><th style="padding:8px;border-top:1px solid #cbd5e1;font-size:12px;">Valor total</th></tr>
@@ -209,7 +222,7 @@ export function generateFilipetaEmail(data: FilipetaEmailData): { subject: strin
   </td></tr>
   <tr><td style="padding:0 24px 18px;">
     <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #cbd5e1;border-radius:6px;overflow:hidden;">
-      <tr><td colspan="3" style="padding:9px 12px;background:#6b7280;color:#fff;text-align:center;font-size:14px;font-weight:700;">Consumo do condomínio</td></tr>
+      <tr><td colspan="3" style="padding:9px 12px;background:#6b7280;color:#fff;text-align:center;font-size:14px;font-weight:700;">Consumo do condomínio de ${utilityLabel}</td></tr>
       <tr style="background:#f8fafc;"><th style="padding:8px;border-right:1px solid #cbd5e1;font-size:12px;">Consumo medido</th><th style="padding:8px;border-right:1px solid #cbd5e1;font-size:12px;">Valor da conta</th><th style="padding:8px;font-size:12px;">Consumo por economia</th></tr>
       <tr><td style="padding:9px;text-align:center;border-right:1px solid #cbd5e1;font-size:13px;">${fmtNumber(data.condominiumConsumption, 3)} ${unit}</td><td style="padding:9px;text-align:center;border-right:1px solid #cbd5e1;font-size:13px;">${fmtCurrency(data.condominiumBillValue)}</td><td style="padding:9px;text-align:center;font-size:13px;">${fmtNumber(data.consumptionPerEconomy, 3)} ${unit}</td></tr>
       <tr style="background:#f8fafc;"><th colspan="2" style="padding:8px;border-top:1px solid #cbd5e1;border-right:1px solid #cbd5e1;font-size:12px;">Período de referência</th><th style="padding:8px;border-top:1px solid #cbd5e1;font-size:12px;">Data próx. leitura</th></tr>
@@ -226,7 +239,7 @@ export function generateFilipetaEmail(data: FilipetaEmailData): { subject: strin
 </table></td></tr></table>
 </body></html>`;
 
-  const text = `AcquaX do Brasil - Extrato de consumo individual\n\nPrezado(a) ${data.residentName},\n\nCondomínio: ${data.complexName}\nUnidade: ${data.blockName} - ${data.apartmentName}\nPeríodo: ${periodStr}\nPróxima leitura prevista: ${nextReading}\n\nCONSUMO INDIVIDUAL\nÍndice inicial: ${fmtNumber(data.initialReading, 3)} ${unit}\nÍndice final: ${fmtNumber(data.finalReading, 3)} ${unit}\nConsumo no período: ${fmtNumber(individualConsumption, 3)} ${unit}\nValor consumido: ${fmtCurrency(data.consumptionCost)}\nValor de rateio: ${fmtCurrency(data.rateioValue)}\nValor total: ${fmtCurrency(data.totalUnit)}\n\nCONSUMO DO CONDOMÍNIO\nConsumo medido: ${fmtNumber(data.condominiumConsumption, 3)} ${unit}\nValor da conta: ${fmtCurrency(data.condominiumBillValue)}\nConsumo por economia: ${fmtNumber(data.consumptionPerEconomy, 3)} ${unit}\n\nAcesse ${baseUrl} para consultar o extrato completo.${data.isErrata ? '\n\nERRATA\nPedimos desculpas pelo envio anterior desta filipeta: o extrato trazia a leitura anterior incorreta. Os dados desta mensagem estão corrigidos e são exatamente os que constam no sistema e na planilha do condomínio. Os valores a pagar continuam os mesmos.' : ''}`;
+  const text = `AcquaX do Brasil - Extrato de consumo individual de ${utilityLabel}\n\nPrezado(a) ${data.residentName},\n\nTipo de consumo: ${utilityLabel}\nCondomínio: ${data.complexName}\nUnidade: ${data.blockName} - ${data.apartmentName}\nPeríodo: ${periodStr}\nPróxima leitura prevista: ${nextReading}\n\nCONSUMO INDIVIDUAL DE ${utilityLabel.toUpperCase()}\nÍndice inicial: ${fmtNumber(data.initialReading, 3)} ${unit}\nÍndice final: ${fmtNumber(data.finalReading, 3)} ${unit}\nConsumo no período: ${fmtNumber(individualConsumption, 3)} ${unit}\nValor consumido: ${fmtCurrency(data.consumptionCost)}\nValor de rateio: ${fmtCurrency(data.rateioValue)}\nValor total: ${fmtCurrency(data.totalUnit)}\n\nCONSUMO DO CONDOMÍNIO DE ${utilityLabel.toUpperCase()}\nConsumo medido: ${fmtNumber(data.condominiumConsumption, 3)} ${unit}\nValor da conta: ${fmtCurrency(data.condominiumBillValue)}\nConsumo por economia: ${fmtNumber(data.consumptionPerEconomy, 3)} ${unit}\n\nAcesse ${baseUrl} para consultar o extrato completo.${data.isErrata ? '\n\nERRATA\nPedimos desculpas pelo envio anterior desta filipeta: o extrato trazia a leitura anterior incorreta. Os dados desta mensagem estão corrigidos e são exatamente os que constam no sistema e na planilha do condomínio. Os valores a pagar continuam os mesmos.' : ''}`;
 
   return { subject, html, text };
 }

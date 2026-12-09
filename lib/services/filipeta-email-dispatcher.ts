@@ -8,6 +8,7 @@
 import prisma from '@/lib/prisma';
 import { findApartmentRecipients, findApartmentRecipientsBatch } from '@/lib/services/notification-recipients';
 import { filipetaBlockReason, loadApartmentUtilities } from '@/lib/services/filipeta-utility-guard';
+import { utilityLabel } from '@/lib/utility-types';
 
 const BLOCKED_DOMAINS = [
   'acquaxdobrasil.com.br',
@@ -122,7 +123,7 @@ export async function createEmailJobsForDealershipReading(
         dealershipReadingId,
         toEmail: recipient.email,
         toName: recipient.name,
-        subject: `Filipeta ${dealershipReading.monthRef}/${dealershipReading.yearRef} - ${report.apartment.name}`,
+        subject: `Filipeta ${utilityLabel(report.utilityType || dealershipReading.type)} ${dealershipReading.monthRef}/${dealershipReading.yearRef} - ${report.apartment.name}`,
         monthRef: dealershipReading.monthRef,
         yearRef: dealershipReading.yearRef || '',
         complexId: dealershipReading.complexId,
@@ -187,7 +188,7 @@ export async function createEmailJobForReport(
       },
     });
 
-    const subject = `Filipeta ${report.DealershipReading.monthRef}/${report.DealershipReading.yearRef} - ${report.apartment.name}`;
+    const subject = `Filipeta ${utilityLabel(report.utilityType || report.DealershipReading.type)} ${report.DealershipReading.monthRef}/${report.DealershipReading.yearRef} - ${report.apartment.name}`;
     
     if (!existing) {
       const newJob = await prisma.emailJob.create({
