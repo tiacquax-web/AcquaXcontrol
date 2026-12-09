@@ -6,6 +6,7 @@ import { generateFilipetaEmail } from '@/lib/services/filipeta-email-template';
 import { getConsumptionAnalysis } from '@/lib/services/consumption-analysis';
 import { buildFilipetaData, currentConsumptionOf, filipetaReportKey, previousMonthOf } from '@/lib/services/filipeta-context';
 import { createEmailJobsForDealershipReading } from '@/lib/services/filipeta-email-dispatcher';
+import { filipetaBlockReason, loadApartmentUtilities } from '@/lib/services/filipeta-utility-guard';
 
 export const runtime = 'nodejs';
 export const maxDuration = 120;
@@ -136,8 +137,11 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       unitsByReading.set(drId, Number(total));
     }
 
+    const utilitiesByApartment = await loadApartmentUtilities(apartmentIds);
+
     let sent = 0;
     let failed = 0;
+    let skipped = 0;
 
     for (const job of pendingJobs) {
       try {
@@ -155,6 +159,17 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
             data: { status: 'failed', errorMessage: 'Dados do relatório/apartamento não encontrados' },
           });
           failed++;
+          continue;
+        }
+
+        // Unidade sem medidor de Água Quente/Gás não recebe filipeta desse tipo.
+        const blockReason = filipetaBlockReason(report.utilityType, apartment.id, utilitiesByApartment);
+        if (blockReason) {
+          await prisma.emailJob.update({
+            where: { id: job.id },
+            data: { status: 'cancelled', errorMessage: blockReason, sentAt: new Date() },
+          });
+          skipped++;
           continue;
         }
 
@@ -215,6 +230,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
       processed: pendingJobs.length,
       sent,
       failed,
+      skipped,
       jobsCreated,
     });
   } catch (error: any) {

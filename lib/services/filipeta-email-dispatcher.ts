@@ -7,6 +7,7 @@
 
 import prisma from '@/lib/prisma';
 import { findApartmentRecipients, findApartmentRecipientsBatch } from '@/lib/services/notification-recipients';
+import { filipetaBlockReason, loadApartmentUtilities } from '@/lib/services/filipeta-utility-guard';
 
 const BLOCKED_DOMAINS = [
   'acquaxdobrasil.com.br',
@@ -70,8 +71,14 @@ export async function createEmailJobsForDealershipReading(
 
   if (reports.length === 0) return { created: 0, skipped: 0, total: 0 };
 
+  // Só tenta de novo o que FALHOU. Antes isto voltava para "pendente" todos os
+  // jobs da conta, inclusive os já enviados: qualquer reimportação, geração de
+  // relatórios ou clique em "Disparar Emails" reenviava a filipeta para todas as
+  // unidades da conta (foi assim que moradores receberam e-mail sem ninguém ter
+  // mexido na unidade deles). Reenvio de uma unidade corrigida continua pelo
+  // salvamento individual (createEmailJobForReport).
   await prisma.emailJob.updateMany({
-    where: { dealershipReadingId },
+    where: { dealershipReadingId, status: 'failed' },
     data: { status: 'pending', attempts: 0, errorMessage: null, sentAt: null },
   });
 
@@ -93,10 +100,18 @@ export async function createEmailJobsForDealershipReading(
   const recipientsByApartment = await findApartmentRecipientsBatch(
     pendingReports.map(r => r.apartmentId as string),
   );
+  const utilitiesByApartment = await loadApartmentUtilities(pendingReports.map(r => r.apartmentId as string));
+  let skipped = 0;
 
   for (const report of pendingReports) {
     if (!report.apartmentId || !report.apartment) continue;
     if (existingReportIds.has(report.id)) continue;
+    // Unidade sem medidor de Água Quente/Gás não recebe filipeta desse tipo.
+    if (filipetaBlockReason(report.utilityType, report.apartmentId, utilitiesByApartment)) {
+      skipped++;
+      existingReportIds.add(report.id);
+      continue;
+    }
 
     const recipients = recipientsByApartment.get(report.apartmentId) ?? [];
     const validRecipients = recipients.filter(r => r.email && !isBlockedEmailDomain(r.email));
@@ -124,7 +139,7 @@ export async function createEmailJobsForDealershipReading(
     created += jobBatch.length;
   }
 
-  return { created, skipped: 0, total: reports.length };
+  return { created, skipped, total: reports.length };
 }
 
 /**
@@ -149,6 +164,11 @@ export async function createEmailJobForReport(
 
   if (!report || !report.apartmentId || !report.dealershipReadingId || !report.DealershipReading) {
     return { created: 0, skipped: 0, total: 0 };
+  }
+
+  const utilitiesByApartment = await loadApartmentUtilities([report.apartmentId]);
+  if (filipetaBlockReason(report.utilityType, report.apartmentId, utilitiesByApartment)) {
+    return { created: 0, skipped: 1, total: 0 };
   }
 
   const recipients = await findApartmentRecipients(report.apartmentId);
