@@ -25,6 +25,7 @@ import { buildFilipetaData, currentConsumptionOf, filipetaReportKey, previousMon
 import { buildManagementInsightEmail, cleanManagementInsightSubject, isManagementInsightJob, MANAGEMENT_INSIGHT_PREFIX } from '@/lib/services/management-insights-email';
 import { buildWelcomeEmail, buildResetPasswordEmail } from '@/lib/services/transactional-email-templates';
 import { isWithinSendWindow, isReferenceCategory, SEND_WINDOW_MONTHS } from '@/lib/services/email-queue';
+import { filipetaBlockReason, loadApartmentUtilities } from '@/lib/services/filipeta-utility-guard';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -155,7 +156,10 @@ async function loadBatchContext(activeJobs: EmailJobRow[]) {
     }
   }
 
-  return { reportMap, apartmentMap, complexMap, dealershipMap, previousReportMap, unitsByReading, alarmCounts };
+  // Tipos de medidor de cada unidade (trava: sem medidor de Água Quente/Gás, sem filipeta desse tipo).
+  const utilitiesByApartment = await loadApartmentUtilities(apartmentIds);
+
+  return { reportMap, apartmentMap, complexMap, dealershipMap, previousReportMap, unitsByReading, alarmCounts, utilitiesByApartment };
 }
 
 /**
@@ -188,7 +192,7 @@ async function findInsightDuplicateReason(job: EmailJobRow): Promise<string | nu
 
 /** Monta e envia um job. Erros ficam registrados no próprio job (por destinatário). */
 async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutcome> {
-  const { reportMap, apartmentMap, complexMap, dealershipMap, previousReportMap, unitsByReading, alarmCounts } = ctx;
+  const { reportMap, apartmentMap, complexMap, dealershipMap, previousReportMap, unitsByReading, alarmCounts, utilitiesByApartment } = ctx;
   try {
     // Não envia conteúdo de mês antigo (janela de 3 meses): cancela em vez de enviar.
     if (isReferenceCategory((job as any).category) && !isWithinSendWindow((job as any).monthRef, (job as any).yearRef)) {
@@ -318,6 +322,15 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
         data: { status: 'failed', errorMessage: 'Dados do relatório/apartamento não encontrados' },
       });
       return 'failed';
+    }
+
+    const blockReason = filipetaBlockReason(report.utilityType, apartment.id, utilitiesByApartment);
+    if (blockReason) {
+      await prisma.emailJob.update({
+        where: { id: job.id },
+        data: { status: 'cancelled', errorMessage: blockReason, sentAt: new Date() },
+      });
+      return 'skipped';
     }
 
     const blockName = apartment.block?.name || '';
