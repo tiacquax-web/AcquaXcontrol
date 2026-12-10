@@ -25,7 +25,7 @@ import { buildFilipetaData, currentConsumptionOf, filipetaReportKey, previousMon
 import { buildManagementInsightEmail, cleanManagementInsightSubject, isManagementInsightJob, MANAGEMENT_INSIGHT_PREFIX } from '@/lib/services/management-insights-email';
 import { buildWelcomeEmail, buildResetPasswordEmail } from '@/lib/services/transactional-email-templates';
 import { isWithinSendWindow, isReferenceCategory, SEND_WINDOW_MONTHS } from '@/lib/services/email-queue';
-import { filipetaBlockReason, loadApartmentUtilities } from '@/lib/services/filipeta-utility-guard';
+import { filipetaBlockReason, filipetaDuplicateReason, loadApartmentUtilities } from '@/lib/services/filipeta-utility-guard';
 
 export const runtime = 'nodejs';
 export const maxDuration = 300;
@@ -324,7 +324,8 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
       return 'failed';
     }
 
-    const blockReason = filipetaBlockReason(report.utilityType, apartment.id, utilitiesByApartment);
+    const blockReason = filipetaBlockReason(report.utilityType, apartment.id, utilitiesByApartment)
+      ?? await filipetaDuplicateReason(job, report.utilityType);
     if (blockReason) {
       await prisma.emailJob.update({
         where: { id: job.id },

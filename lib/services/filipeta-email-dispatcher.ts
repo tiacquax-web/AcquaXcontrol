@@ -180,13 +180,26 @@ export async function createEmailJobForReport(
   }
 
   let created = 0;
+  let skippedAlreadySent = 0;
   for (const recipient of validRecipients) {
-    const existing = await prisma.emailJob.findFirst({
+    const jobsForRecipient = await prisma.emailJob.findMany({
       where: {
         apartmentConsumptionReportId: report.id,
         toEmail: recipient.email,
       },
+      select: { id: true, status: true },
     });
+    // Já recebeu esta filipeta: NÃO reenvia. Antes, cada salvamento da conta
+    // (inclusive "Salvar todos" na tela da conta, que salva todas as linhas)
+    // voltava o job enviado para "pendente" e o morador recebia de novo a
+    // cada edição (moradora do Living Wish Panamby recebeu 3 dias seguidos).
+    if (jobsForRecipient.some(j => j.status === 'sent')) {
+      skippedAlreadySent++;
+      continue;
+    }
+    // Um já na fila basta.
+    if (jobsForRecipient.some(j => j.status === 'pending')) continue;
+    const existing = jobsForRecipient[0] ?? null;
 
     const subject = `Filipeta ${utilityLabel(report.utilityType || report.DealershipReading.type)} ${report.DealershipReading.monthRef}/${report.DealershipReading.yearRef} - ${report.apartment.name}`;
     
@@ -218,5 +231,5 @@ export async function createEmailJobForReport(
     // o salvamento, em paralelo e sem intervalo entre e-mails.
   }
 
-  return { created, skipped: 0, total: validRecipients.length };
+  return { created, skipped: skippedAlreadySent, total: validRecipients.length };
 }

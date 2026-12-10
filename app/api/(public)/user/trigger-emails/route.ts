@@ -6,7 +6,7 @@ import { generateFilipetaEmail } from '@/lib/services/filipeta-email-template';
 import { getConsumptionAnalysis } from '@/lib/services/consumption-analysis';
 import { buildFilipetaData, currentConsumptionOf, filipetaReportKey, previousMonthOf } from '@/lib/services/filipeta-context';
 import { createEmailJobsForDealershipReading } from '@/lib/services/filipeta-email-dispatcher';
-import { filipetaBlockReason, loadApartmentUtilities } from '@/lib/services/filipeta-utility-guard';
+import { filipetaBlockReason, filipetaDuplicateReason, loadApartmentUtilities } from '@/lib/services/filipeta-utility-guard';
 
 export const runtime = 'nodejs';
 export const maxDuration = 120;
@@ -163,7 +163,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         }
 
         // Unidade sem medidor de Água Quente/Gás não recebe filipeta desse tipo.
-        const blockReason = filipetaBlockReason(report.utilityType, apartment.id, utilitiesByApartment);
+        const blockReason = filipetaBlockReason(report.utilityType, apartment.id, utilitiesByApartment)
+          ?? await filipetaDuplicateReason(job, report.utilityType);
         if (blockReason) {
           await prisma.emailJob.update({
             where: { id: job.id },
