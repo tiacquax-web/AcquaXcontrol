@@ -1172,15 +1172,18 @@ function AdminKPIDashboard({ showEmailHealth = false }: { showEmailHealth?: bool
   const { data: stats, loading: loadingStats, error: statsError, refetch } = useAdminStats();
   const [selectedComplex, setSelectedComplex] = useState<any>(null);
   const [emailStats, setEmailStats] = useState<any>(null);
+  const [emailQuery, setEmailQuery] = useState('');
+  const [emailSearch, setEmailSearch] = useState('');
 
   useEffect(() => {
     if (showEmailHealth) {
-      fetch('/api/debug/emails', { credentials: 'include' })
+      const qs = emailSearch ? `?q=${encodeURIComponent(emailSearch)}` : '';
+      fetch(`/api/debug/emails${qs}`, { credentials: 'include' })
         .then(r => r.ok ? r.json() : null)
         .then(data => setEmailStats(data))
         .catch(() => {});
     }
-  }, [showEmailHealth]);
+  }, [showEmailHealth, emailSearch]);
 
   if (loadingStats) {
     return (
@@ -1258,13 +1261,31 @@ function AdminKPIDashboard({ showEmailHealth = false }: { showEmailHealth?: bool
                 ))}
               </div>
               <div className="space-y-2">
-                <p className="text-[10px] font-bold text-muted-foreground uppercase">Últimos disparos:</p>
-                {emailStats.lastJobs?.slice(0, 10).map((j: any) => (
+                <form
+                  className="flex gap-2 mb-2"
+                  onSubmit={(e) => { e.preventDefault(); setEmailSearch(emailQuery.trim()); }}
+                >
+                  <input
+                    value={emailQuery}
+                    onChange={(e) => setEmailQuery(e.target.value)}
+                    placeholder="Buscar por e-mail do morador ou assunto"
+                    className="flex-1 h-8 rounded-md border bg-white px-2 text-xs"
+                  />
+                  <Button type="submit" size="sm" variant="outline" className="h-8 text-xs">Buscar</Button>
+                  {emailSearch && (
+                    <Button type="button" size="sm" variant="ghost" className="h-8 text-xs" onClick={() => { setEmailQuery(''); setEmailSearch(''); }}>Limpar</Button>
+                  )}
+                </form>
+                <p className="text-[10px] font-bold text-muted-foreground uppercase">
+                  {emailSearch ? `Envios para "${emailSearch}" (${emailStats.lastJobs?.length ?? 0}):` : 'Últimos disparos (por última atividade):'}
+                </p>
+                {emailStats.lastJobs?.slice(0, emailSearch ? 100 : 10).map((j: any) => (
                   <div key={j.id} className="flex items-center justify-between text-[11px] py-1 border-b last:border-0">
                     <div className="min-w-0 flex-1">
                       <p className="font-medium truncate">{j.toEmail}</p>
                       <p className="text-xs font-semibold text-foreground truncate">{j.contextLabel || 'Contexto não identificado'}</p>
                       <p className="text-[10px] text-muted-foreground truncate">{j.subject}{j.monthRef && j.yearRef ? ` · Ref. ${j.monthRef}/${j.yearRef}` : ''}</p>
+                      {j.errorMessage && <p className="text-[10px] text-orange-700 truncate">{j.errorMessage}</p>}
                     </div>
                     <div className="text-right shrink-0 ml-2">
                       <Badge variant={j.status === 'sent' ? 'default' : j.status === 'failed' ? 'destructive' : 'secondary'} className="text-[9px] px-1 h-4">
@@ -1273,8 +1294,9 @@ function AdminKPIDashboard({ showEmailHealth = false }: { showEmailHealth?: bool
                       <p className="text-[9px] text-muted-foreground mt-0.5">
                         {EMAIL_CATEGORY_LABEL[j.category || 'outro'] || 'Outro'}
                         {j.origin === 'direct' ? ' · imediato' : ''}
+                        {j.resent ? ' · reenvio' : ''}
                       </p>
-                      <p className="text-[9px] text-muted-foreground">{new Date(j.createdAt).toLocaleString('pt-BR', {
+                      <p className="text-[9px] text-muted-foreground">{j.sentAt ? 'enviado ' : 'criado '}{new Date(j.sentAt || j.createdAt).toLocaleString('pt-BR', {
                           day: '2-digit', month: '2-digit', year: '2-digit',
                           hour: '2-digit', minute: '2-digit',
                           timeZone: 'America/Sao_Paulo',

@@ -7,15 +7,41 @@ export async function GET(req: NextRequest) {
     const { userId } = await validateUserSession(req);
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+    // Lista e-mails de moradores: só para quem vê o painel (mesma regra do
+    // dashboard: papel com "admin"/"master", programador ou e-mail master).
+    const [assignments, me] = await Promise.all([
+        prisma.roleAssignment.findMany({
+            where: { userId, OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] },
+            select: { contextType: true, Role: { select: { name: true } } },
+        }),
+        prisma.user.findFirst({ where: { id: userId }, select: { email: true } }),
+    ]);
+    const roleNames = assignments.map(a => String(a.Role?.name || '').toLowerCase());
+    const email = String(me?.email || '').toLowerCase();
+    const allowed = roleNames.some(r => r.includes('admin') || r.includes('master') || r === 'programador')
+        || assignments.some(a => a.contextType === 'system')
+        || email.includes('acquaxcontrol') || email.includes('@acquax.com') || email === 'tiacquax@gmail.com';
+    if (!allowed) {
+        return NextResponse.json({ error: 'Acesso restrito a administradores' }, { status: 403 });
+    }
+
     try {
         const [stats, byCategory] = await Promise.all([
             prisma.emailJob.groupBy({ by: ['status'], _count: { id: true } }),
             prisma.emailJob.groupBy({ by: ['category'], _count: { id: true } }),
         ]);
 
+        // Ordena pela última atividade (envio/reenvio/cancelamento), não pela
+        // criação: um job antigo reenviado hoje mantém o createdAt antigo e
+        // sumia da lista — foi por isso que reenvios a moradores não apareciam
+        // no painel. ?q= filtra por e-mail ou assunto (ex.: o e-mail do morador).
+        const q = (req.nextUrl.searchParams.get('q') || '').trim();
         const lastJobsRaw = await prisma.emailJob.findMany({
-            orderBy: { createdAt: 'desc' },
-            take: 20,
+            where: q
+                ? { OR: [{ toEmail: { contains: q, mode: 'insensitive' } }, { subject: { contains: q, mode: 'insensitive' } }] }
+                : undefined,
+            orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
+            take: q ? 100 : 20,
             select: {
                 id: true,
                 toEmail: true,
@@ -24,6 +50,7 @@ export async function GET(req: NextRequest) {
                 attempts: true,
                 errorMessage: true,
                 createdAt: true,
+                updatedAt: true,
                 sentAt: true,
                 complexId: true,
                 apartmentId: true,
@@ -122,7 +149,10 @@ export async function GET(req: NextRequest) {
                 attempts: job.attempts,
                 errorMessage: job.errorMessage,
                 createdAt: job.createdAt,
+                updatedAt: job.updatedAt,
                 sentAt: job.sentAt,
+                // Enviado bem depois de criado = reenvio de um job antigo.
+                resent: !!(job.sentAt && job.createdAt && new Date(job.sentAt).getTime() - new Date(job.createdAt).getTime() > 6 * 3600 * 1000),
                 monthRef: job.monthRef,
                 yearRef: job.yearRef,
                 category: job.category || 'outro',
