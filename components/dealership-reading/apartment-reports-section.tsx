@@ -22,6 +22,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { DescriptionModal } from "./DescriptionModal" // Import the new modal
 import { usePermissionChecker } from "@/hooks/use-permission-checker"
+import { ResendFilipetaDialog } from "./resend-filipeta-dialog"
 
 interface ApartmentReportsSectionProps {
     dealershipReading: DealershipReadingFull
@@ -50,6 +51,7 @@ export function ApartmentReportsSection({
     const [showIssuesModal, setShowIssuesModal] = useState(false)
     const [isDescriptionModalOpen, setIsDescriptionModalOpen] = useState(false) // State for the new modal
     const [isSendingEmails, setIsSendingEmails] = useState(false)
+    const [isResendOpen, setIsResendOpen] = useState(false)
 
     const { apartmentReports: existingReports, totalCount, loading, error, refetch } = useApartmentsReports({ dealershipReadingId, withApartment: true, take: 2000, skip: 0 })
     const { apartments } = useApartments({ complexId, take: 2000, skip: 0, withBlock: true })
@@ -413,6 +415,16 @@ export function ApartmentReportsSection({
                                         Disparar Emails
                                     </Button>
                                 )}
+                                {hasPermission('generateFilipeta', 'do') && (
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => setIsResendOpen(true)}
+                                        className="text-blue-600 border-blue-300 hover:bg-blue-50"
+                                    >
+                                        <RefreshCw className="h-4 w-4 mr-2" />
+                                        Reenviar Filipetas
+                                    </Button>
+                                )}
                                 <Button variant="outline" onClick={() => router.refresh()} disabled={generate.loading}>
                                     {generate.loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                                     <Download className="h-4 w-4 mr-2" />
@@ -444,6 +456,12 @@ export function ApartmentReportsSection({
                                 </Button>
                             </div>
                         </div>
+
+                        <ResendFilipetaDialog
+                            open={isResendOpen}
+                            onOpenChange={setIsResendOpen}
+                            reports={apartmentReports as any}
+                        />
 
                         <ApartmentReportsTable
                             apartmentReports={apartmentReports}
