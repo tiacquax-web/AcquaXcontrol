@@ -90,7 +90,8 @@ export async function filipetaDuplicateReason(job: {
 }, utilityType: string | null | undefined): Promise<string | null> {
   if (!job.apartmentId) return null;
   const payload = (job.payload || {}) as Record<string, unknown>;
-  if (payload.errata || /errata/i.test(String(job.subject || ''))) return null;
+  // Errata e reenvio pedido pelo botão "Reenviar filipetas" passam.
+  if (payload.errata || payload.resend || /errata/i.test(String(job.subject || ''))) return null;
 
   const siblings = await prisma.emailJob.findMany({
     where: {
