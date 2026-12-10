@@ -62,3 +62,51 @@ export function filipetaBlockReason(
   if (utilitiesByApartment.get(apartmentId)?.has(utility)) return null;
   return `Unidade sem medidor de ${UTILITY_LABELS[utility]}: filipeta não enviada`;
 }
+
+/**
+ * Filipeta repetida: o mesmo destinatário já recebeu a filipeta desta unidade,
+ * deste mês e deste tipo (Água Fria/Quente/Gás/Energia) por outro job.
+ *
+ * Acontece quando a conta é reimportada ou regerada: as contas por unidade são
+ * recriadas com ids novos e ganham jobs novos, e o morador recebia o mesmo
+ * extrato de novo. Errata (reenvio corrigido marcado de propósito) passa.
+ */
+export async function filipetaDuplicateReason(job: {
+  id: string;
+  toEmail: string;
+  apartmentId?: string | null;
+  monthRef: string;
+  yearRef: string;
+  subject?: string | null;
+  payload?: unknown;
+}, utilityType: string | null | undefined): Promise<string | null> {
+  if (!job.apartmentId) return null;
+  const payload = (job.payload || {}) as Record<string, unknown>;
+  if (payload.errata || /errata/i.test(String(job.subject || ''))) return null;
+
+  const siblings = await prisma.emailJob.findMany({
+    where: {
+      id: { not: job.id },
+      apartmentId: job.apartmentId,
+      monthRef: job.monthRef,
+      yearRef: job.yearRef,
+      toEmail: { equals: job.toEmail, mode: 'insensitive' },
+      status: 'sent',
+      apartmentConsumptionReportId: { not: null },
+    },
+    select: { apartmentConsumptionReportId: true },
+  });
+  const reportIds = [...new Set(siblings.map(s => s.apartmentConsumptionReportId).filter(Boolean))] as string[];
+  if (reportIds.length === 0) return null;
+
+  // findRaw: inclui contas excluídas/substituídas (o envio anterior conta igual).
+  const reports = (await prisma.apartmentConsumptionReport.findRaw({
+    filter: { _id: { $in: reportIds } },
+    options: { projection: { _id: 1, utilityType: 1 } },
+  })) as unknown as Array<{ _id: string; utilityType?: string | null }>;
+  const mine = toUtilityKey(utilityType);
+  if (reports.some(r => toUtilityKey(r.utilityType) === mine)) {
+    return `Duplicado: filipeta de ${UTILITY_LABELS[mine]} ${job.monthRef}/${job.yearRef} já enviada a este destinatário`;
+  }
+  return null;
+}
