@@ -19,6 +19,12 @@ import { toUtilityKey, utilityFromText, UTILITY_LABELS, type UtilityKey } from '
 
 const GUARDED: UtilityKey[] = ['hot_water', 'gas'];
 
+function isInactiveMeterStatus(status: string | null | undefined): boolean {
+  const v = String(status ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (!v) return false;
+  return /^(inativ|desativ|substitu|retirad|removid|baixad|inactive|disabled)/.test(v);
+}
+
 /** Tipos de medição que cada unidade tem (medidores ativos). Medidor sem tipo conta como água fria. */
 export async function loadApartmentUtilities(apartmentIds: string[]): Promise<Map<string, Set<UtilityKey>>> {
   const ids = [...new Set(apartmentIds.filter(Boolean))];
@@ -27,7 +33,7 @@ export async function loadApartmentUtilities(apartmentIds: string[]): Promise<Ma
 
   const meters = await prisma.meter.findMany({
     where: { apartmentId: { in: ids }, deletedAt: null },
-    select: { apartmentId: true, typeMeterId: true },
+    select: { apartmentId: true, typeMeterId: true, status: true },
   });
   const typeIds = [...new Set(meters.map(m => m.typeMeterId).filter(Boolean))] as string[];
   // findRaw: inclui tipos excluídos depois (o medidor pode apontar para um deles).
@@ -39,6 +45,8 @@ export async function loadApartmentUtilities(apartmentIds: string[]): Promise<Ma
 
   for (const m of meters) {
     if (!m.apartmentId) continue;
+    // Medidor inativado/substituído/retirado não dá direito a filipeta do tipo.
+    if (isInactiveMeterStatus(m.status)) continue;
     const utility = m.typeMeterId ? (typeById.get(m.typeMeterId) ?? null) : 'water';
     if (!utility) continue;
     if (!result.has(m.apartmentId)) result.set(m.apartmentId, new Set());
