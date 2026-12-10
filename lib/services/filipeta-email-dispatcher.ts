@@ -18,6 +18,20 @@ const BLOCKED_DOMAINS = [
   'acquax.com.br',
 ];
 
+/**
+ * Texto gravado no job quando ele volta para a fila, para o painel de e-mails
+ * mostrar por que e por quem houve uma nova tentativa.
+ */
+async function requeueNote(reason: string, userId?: string | null): Promise<string> {
+  let who = 'sistema';
+  if (userId) {
+    const u = await prisma.user.findFirst({ where: { id: userId }, select: { name: true, email: true } }).catch(() => null);
+    who = u?.name || u?.email || userId;
+  }
+  const when = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  return `Reenfileirado: ${reason} por ${who} em ${when}`;
+}
+
 export function isBlockedEmailDomain(email: string): boolean {
   if (!email) return true;
   const lower = email.toLowerCase().trim();
@@ -80,7 +94,7 @@ export async function createEmailJobsForDealershipReading(
   // salvamento individual (createEmailJobForReport).
   await prisma.emailJob.updateMany({
     where: { dealershipReadingId, status: 'failed' },
-    data: { status: 'pending', attempts: 0, errorMessage: null, sentAt: null },
+    data: { status: 'pending', attempts: 0, errorMessage: await requeueNote('nova tentativa após falha (importação/geração da conta)', createdByUserId), sentAt: null },
   });
 
   const existingJobs = await prisma.emailJob.findMany({
@@ -223,7 +237,7 @@ export async function createEmailJobForReport(
     } else {
       await prisma.emailJob.update({
         where: { id: existing.id },
-        data: { status: 'pending', attempts: 0, errorMessage: null, sentAt: null },
+        data: { status: 'pending', attempts: 0, errorMessage: await requeueNote('nova tentativa após falha (conta salva)', createdByUserId), sentAt: null },
       });
     }
 

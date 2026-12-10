@@ -192,6 +192,11 @@ async function findInsightDuplicateReason(job: EmailJobRow): Promise<string | nu
 
 /** Monta e envia um job. Erros ficam registrados no próprio job (por destinatário). */
 async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutcome> {
+  // true assim que o provedor aceitou o e-mail. Se algo falhar DEPOIS disso
+  // (ex.: gravar "sent" no banco), o job NÃO pode voltar para "pendente":
+  // antes ele voltava e o morador recebia o mesmo e-mail de novo no cron
+  // seguinte, sem ninguém ter mexido no sistema.
+  let delivered = false;
   const { reportMap, apartmentMap, complexMap, dealershipMap, previousReportMap, unitsByReading, alarmCounts, utilitiesByApartment } = ctx;
   try {
     // Não envia conteúdo de mês antigo (janela de 3 meses): cancela em vez de enviar.
@@ -252,6 +257,7 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
       });
 
       if (templatedResult.success) {
+        delivered = true;
         await prisma.emailJob.update({
           where: { id: job.id },
           // Limpa o payload: senha temporária/HTML não ficam guardados depois do envio.
@@ -299,6 +305,7 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
         log: { skipLog: true }, // o próprio job registra o envio
       });
       if (insightResult.success) {
+        delivered = true;
         await prisma.emailJob.update({ where: { id: job.id }, data: { status: 'sent', sentAt: new Date() } });
         return 'sent';
       } else if (isProviderThrottled(insightResult.error)) {
@@ -384,6 +391,7 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
     });
 
     if (result.success) {
+      delivered = true;
       await prisma.emailJob.update({
         where: { id: job.id },
         data: { status: 'sent', sentAt: new Date() },
@@ -407,6 +415,14 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
     }
   } catch (err: any) {
     console.error(`[EmailCron] Erro no job ${job.id}:`, err?.message);
+    if (delivered) {
+      // Já foi entregue: registra como enviado (tenta de novo) e nunca reenfileira.
+      await prisma.emailJob.update({
+        where: { id: job.id },
+        data: { status: 'sent', sentAt: new Date(), errorMessage: `Enviado; erro depois do envio: ${err?.message || 'desconhecido'}` },
+      }).catch(() => {});
+      return 'sent';
+    }
     const newAttempts = job.attempts + 1;
     await prisma.emailJob.update({
       where: { id: job.id },

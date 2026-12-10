@@ -145,10 +145,12 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     for (const job of pendingJobs) {
       try {
-        await prisma.emailJob.update({
-          where: { id: job.id },
+        // Reserva o job: se o cron já pegou este e-mail, não envia de novo.
+        const claimed = await prisma.emailJob.updateMany({
+          where: { id: job.id, status: 'pending', attempts: job.attempts },
           data: { attempts: { increment: 1 } },
         });
+        if (claimed.count === 0) { skipped++; continue; }
 
         const report = job.apartmentConsumptionReportId ? reportMap.get(job.apartmentConsumptionReportId) : null;
         const apartment = job.apartmentId ? apartmentMap.get(job.apartmentId) : null;
