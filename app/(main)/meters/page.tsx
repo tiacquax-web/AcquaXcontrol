@@ -136,14 +136,23 @@ export default function MetersPage() {
     }
   }
 
-  const handleDeleteMeter = async (id: string) => {
-    if (window.confirm("Are you sure you want to delete this meter?")) {
-      try {
-        await deleteMeter(id)
-      } catch (error) {
-        console.error("Error deleting meter:", error)
-      }
+  const handleDeleteMeter = async (meter: MeterFull) => {
+    const apartment = meter.apartment
+    const detalhes = [
+      `Chassi: ${meter.register}`,
+      `Status: ${meter.status}`,
+      `Local: ${meter.location || '-'}`,
+      `Condomínio: ${apartment?.block?.complex?.socialName || '-'}`,
+      `Bloco: ${apartment?.block?.name || '-'}`,
+      `Apartamento: ${apartment?.name || '-'}`,
+    ].join("\n")
+    if (!window.confirm(`Excluir este medidor? Esta ação não pode ser desfeita.\n\n${detalhes}`)) return
+    const deleted = await deleteMeter(meter.id)
+    if (deleted) {
+      toast({ title: "Medidor excluído", description: `Chassi ${deleted.register ?? meter.register} foi excluído.` })
     }
+    // Recarrega a lista: antes o medidor excluído continuava na tela até um F5
+    refetch()
   }
 
   useEffect(() => {
@@ -411,7 +420,7 @@ export default function MetersPage() {
                                 <Button variant="outline" size="sm" onClick={() => handleEditMeter(meter)}>
                                   Editar
                                 </Button>
-                                <Button variant="destructive" size="sm" onClick={() => handleDeleteMeter(meter.id)}>
+                                <Button variant="destructive" size="sm" onClick={() => handleDeleteMeter(meter)}>
                                   Deletar
                                 </Button>
                               </div>
