@@ -11,7 +11,7 @@ import {
   Gauge, ShieldCheck, HousePlus, ReceiptText,
   ChartBarIncreasing, LayoutDashboard, GaugeCircle,
   Radio, UsersRound, Droplets, FileText, TrendingUp, BookOpen, ClipboardList,
-  MessageSquare, Lightbulb, Key, DatabaseZap, BellDot, Settings, Megaphone, Camera, Archive,
+  MessageSquare, Lightbulb, Key, DatabaseZap, BellDot, Settings, Megaphone, Camera, Archive, Trash2,
 } from "lucide-react"
 import Image from "next/image"
 import { sidebarPermissionMap } from './sidebar-permission-map';
@@ -233,6 +233,14 @@ const items = [
     icon: Archive,
     group: 'Cadastros',
     // Só equipe AcquaX (usuários de sistema), fora do preview de papéis.
+    requiresSystem: true,
+  },
+  {
+    title: "Lixeira",
+    url: "/admin/lixeira",
+    icon: Trash2,
+    group: 'Cadastros',
+    // Recuperar medidores/apartamentos/blocos excluídos. Só equipe AcquaX.
     requiresSystem: true,
   },
 ]
