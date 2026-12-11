@@ -2955,6 +2955,8 @@ async function deleteEntity(userId: string, entityType: PermissionableEntity, en
                     return { error: 'Não autorizado', status: 401, entity: null }
                 }
                 const meter = await prisma.meter.delete({ where: { id: entityId } });
+                // Guarda quem excluiu (aparece na Lixeira)
+                await prisma.meter.update({ where: { id: entityId }, data: { updatedByUserId: userId } }).catch(() => null);
                 // Registro para auditoria nos logs (a exclusão é lógica: ver lib/prisma.ts)
                 console.log('[METER DELETE]', JSON.stringify({ userId, deletedAt: new Date().toISOString(), meter }));
                 return { error: null, status: 200, entity: meter }
