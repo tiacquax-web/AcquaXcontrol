@@ -146,7 +146,7 @@ export default function MetersPage() {
       `Bloco: ${apartment?.block?.name || '-'}`,
       `Apartamento: ${apartment?.name || '-'}`,
     ].join("\n")
-    if (!window.confirm(`Excluir este medidor? Esta ação não pode ser desfeita.\n\n${detalhes}`)) return
+    if (!window.confirm(`Excluir este medidor? Ele vai para a Lixeira.\n\n${detalhes}`)) return
     const deleted = await deleteMeter(meter.id)
     if (deleted) {
       toast({ title: "Medidor excluído", description: `Chassi ${deleted.register ?? meter.register} foi excluído.` })
