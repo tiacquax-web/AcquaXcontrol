@@ -175,10 +175,11 @@ export const useMeterMutations = () => {
     setLoading(true);
     setError(null);
     try {
-      await deleteMeterService(meterId);
+      return await deleteMeterService(meterId);
     } catch (error: any) {
       const message = error.response?.data?.error || error.message || "Unknown error";
       setError(message);
+      return null;
     } finally {
       setLoading(false);
     }
