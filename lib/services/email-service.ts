@@ -3,6 +3,9 @@ import prisma from '@/lib/prisma';
 
 let transporter: nodemailer.Transporter | null = null;
 
+/** Conexões SMTP simultâneas (o processador da fila usa a mesma concorrência). */
+export const EMAIL_MAX_CONNECTIONS = Math.max(1, Number(process.env.EMAIL_CONCURRENCY || 5));
+
 export interface EmailConfig {
   host: string;
   port: number;
@@ -50,7 +53,23 @@ export function getEmailProviderLabel(): string {
   return host || 'desconhecido';
 }
 
+/**
+ * Na Vercel a função "congela" entre execuções e as conexões do pool SMTP
+ * morrem do lado do servidor sem o processo perceber; na execução seguinte o
+ * envio ficava preso num socket morto até estourar o timeout. Se o pool ficou
+ * parado mais que isso, é descartado e as conexões são abertas de novo.
+ * (Nenhum envio dura tanto: o socketTimeout é 30s.)
+ */
+const POOL_MAX_IDLE_MS = 90_000;
+let transporterLastUsedAt = 0;
+
 function getTransporter(): nodemailer.Transporter {
+  const now = Date.now();
+  if (transporter && now - transporterLastUsedAt > POOL_MAX_IDLE_MS) {
+    try { transporter.close(); } catch { /* já fechado */ }
+    transporter = null;
+  }
+  transporterLastUsedAt = now;
   if (transporter) return transporter;
 
   const config = getEmailConfig();
@@ -74,11 +93,30 @@ function getTransporter(): nodemailer.Transporter {
     greetingTimeout: 15_000,
     socketTimeout: 30_000,
     pool: true,
-    maxConnections: 5,
+    maxConnections: EMAIL_MAX_CONNECTIONS,
     maxMessages: 100,
   });
 
   return transporter;
+}
+
+const TRANSIENT_ERROR_PATTERNS = [
+  'timeout', 'timed out', 'etimedout', 'econnreset', 'econnrefused', 'econnaborted',
+  'esocket', 'epipe', 'ehostunreach', 'enetunreach', 'eai_again', 'socket hang up',
+  'greeting never received', 'connection closed', 'unexpected socket close',
+  'connection pool', 'server selection', 'temporarily', 'try again', 'too many connections',
+];
+
+/**
+ * Falha temporária (rede, timeout, servidor ocupado, banco sem conexão livre):
+ * o e-mail deve ser tentado de novo, não dado como perdido. Erros SMTP 4xx
+ * também são temporários pela própria especificação.
+ */
+export function isTransientEmailError(message: string | undefined | null): boolean {
+  if (!message) return false;
+  const m = message.toLowerCase();
+  if (TRANSIENT_ERROR_PATTERNS.some(p => m.includes(p))) return true;
+  return /(^|\D)4[2-5]\d[ -]/.test(message);
 }
 
 /**
@@ -156,7 +194,8 @@ export async function sendEmail(params: SendEmailParams): Promise<{ success: boo
 
     outcome = { success: true, messageId: info.messageId };
   } catch (error: any) {
-    const message = error?.response ? `${error.message} (${error.response})` : error?.message;
+    const base = error?.response ? `${error.message} (${error.response})` : error?.message;
+    const message = error?.code && base && !String(base).includes(error.code) ? `${base} [${error.code}]` : base;
     console.error('[EmailService] Falha no envio:', message || error);
     outcome = { success: false, error: message || 'Erro ao enviar email' };
   }
