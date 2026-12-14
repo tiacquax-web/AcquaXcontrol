@@ -10,14 +10,17 @@
  * - Monta o email com os dados do consumo
  * - Envia via SMTP (nodemailer; provedor definido por SMTP_* no ambiente)
  * - Marca como "sent" ou "failed" com a mensagem de erro
- * - Jobs com 3+ tentativas falhas são marcados como "failed" permanentemente
+ * - Erro definitivo: "failed" após 3 tentativas. Falha temporária (timeout,
+ *   conexão caiu, banco ocupado): volta para a fila, até 6 tentativas
+ * - Falhas temporárias de HOJE que já tinham virado "failed" voltam para a fila
+ *   (as de dias anteriores não)
  *
  * Autenticação: CRON_SECRET (igual ao cron do GL Import)
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { sendEmail, isEmailConfigured } from '@/lib/services/email-service';
+import { sendEmail, isEmailConfigured, isTransientEmailError, EMAIL_MAX_CONNECTIONS } from '@/lib/services/email-service';
 import { generateFilipetaEmail } from '@/lib/services/filipeta-email-template';
 import { isBlockedEmailDomain } from '@/lib/services/filipeta-email-dispatcher';
 import { getConsumptionAnalysis } from '@/lib/services/consumption-analysis';
@@ -38,10 +41,20 @@ export const maxDuration = 300;
 // sem contar tentativa e a execução para de puxar novos e-mails; o cron
 // seguinte continua de onde parou.
 const MAX_BATCH = Number(process.env.EMAIL_BATCH_SIZE || 200);
+// Erro definitivo (endereço recusado, conteúdo rejeitado): 3 tentativas.
 const MAX_ATTEMPTS = 3;
-const CONCURRENCY = Math.max(1, Number(process.env.EMAIL_CONCURRENCY || 10));
-// Margem de segurança dentro do maxDuration da função.
-const RUN_BUDGET_MS = Number(process.env.EMAIL_RUN_BUDGET_MS || 270000);
+// Falha temporária (timeout, conexão caiu, banco ocupado): até 6 tentativas,
+// espalhadas por execuções diferentes do cron (a cada 5 min).
+const MAX_TRANSIENT_ATTEMPTS = 6;
+// Mesma quantidade de conexões do pool SMTP: antes eram 10 envios para 5
+// conexões, e a metade ficava esperando na fila do pool até dar timeout.
+const CONCURRENCY = EMAIL_MAX_CONNECTIONS;
+// Margem de segurança dentro do maxDuration da função (300s). Nenhum envio
+// novo começa depois disso, para a Vercel não matar a função no meio.
+const RUN_BUDGET_MS = Number(process.env.EMAIL_RUN_BUDGET_MS || 240000);
+// Tantas falhas temporárias seguidas = provedor/banco instável agora. Para de
+// puxar e-mails (sem gastar as tentativas do resto) e o próximo cron continua.
+const MAX_CONSECUTIVE_TRANSIENT = 5;
 
 const THROTTLE_PATTERNS = [
   'Unusual sending activity', // Zoho
@@ -53,7 +66,7 @@ const THROTTLE_PATTERNS = [
 const isProviderThrottled = (err: string | undefined | null) =>
   !!err && THROTTLE_PATTERNS.some(p => err.toLowerCase().includes(p.toLowerCase()));
 
-type JobOutcome = 'sent' | 'failed' | 'skipped' | 'throttled';
+type JobOutcome = 'sent' | 'failed' | 'transient' | 'skipped' | 'throttled';
 type EmailJobRow = Awaited<ReturnType<typeof prisma.emailJob.findMany>>[number];
 type BatchContext = Awaited<ReturnType<typeof loadBatchContext>>;
 
@@ -190,6 +203,69 @@ async function findInsightDuplicateReason(job: EmailJobRow): Promise<string | nu
   return olderPending ? 'Duplicado: outro insight do mês na fila para este destinatário' : null;
 }
 
+/**
+ * Registra a falha de envio. Falha temporária volta para a fila (até
+ * MAX_TRANSIENT_ATTEMPTS); erro definitivo vira "failed" após MAX_ATTEMPTS.
+ * `job.attempts` é o valor de antes da reserva (que já somou 1 no banco).
+ */
+async function recordFailure(job: EmailJobRow, error: string | undefined | null): Promise<JobOutcome> {
+  const newAttempts = job.attempts + 1;
+  const message = error || 'Erro ao enviar';
+  if (isTransientEmailError(message)) {
+    const giveUp = newAttempts >= MAX_TRANSIENT_ATTEMPTS;
+    await prisma.emailJob.update({
+      where: { id: job.id },
+      data: {
+        status: giveUp ? 'failed' : 'pending',
+        errorMessage: giveUp ? message : `Falha temporária (tentativa ${newAttempts}/${MAX_TRANSIENT_ATTEMPTS}), vai tentar de novo: ${message}`,
+      },
+    });
+    return 'transient';
+  }
+  await prisma.emailJob.update({
+    where: { id: job.id },
+    data: { status: newAttempts >= MAX_ATTEMPTS ? 'failed' : 'pending', errorMessage: message },
+  });
+  return 'failed';
+}
+
+/**
+ * E-mails de HOJE (fuso de São Paulo) que falharam por timeout/conexão voltam
+ * para a fila, enquanto ainda têm tentativas. Os de dias anteriores ficam como
+ * estão (regra da Giulia: o que é antigo pode já ter sido resolvido). Nunca
+ * mexe em job "sent". A filipeta continua passando pela trava de duplicidade.
+ */
+async function requeueTodaysTransientFailures(): Promise<number> {
+  const todaySP = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const startOfTodaySP = new Date(`${todaySP}T00:00:00-03:00`);
+  const candidates = await prisma.emailJob.findMany({
+    where: {
+      status: 'failed',
+      origin: 'queue',
+      createdAt: { gte: startOfTodaySP },
+      attempts: { lt: MAX_TRANSIENT_ATTEMPTS },
+    },
+    select: { id: true, errorMessage: true, attempts: true },
+    take: 2000,
+  });
+  const ids = candidates.filter(c => isTransientEmailError(c.errorMessage)).map(c => c.id);
+  if (ids.length === 0) return 0;
+  const when = new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  let requeued = 0;
+  for (const c of candidates) {
+    if (!ids.includes(c.id)) continue;
+    const res = await prisma.emailJob.updateMany({
+      where: { id: c.id, status: 'failed' },
+      data: {
+        status: 'pending',
+        errorMessage: `Reenfileirado automaticamente em ${when} (falha temporária do mesmo dia): ${c.errorMessage || ''}`.slice(0, 1000),
+      },
+    });
+    requeued += res.count;
+  }
+  return requeued;
+}
+
 /** Monta e envia um job. Erros ficam registrados no próprio job (por destinatário). */
 async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutcome> {
   // true assim que o provedor aceitou o e-mail. Se algo falhar DEPOIS disso
@@ -269,12 +345,7 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
         await prisma.emailJob.update({ where: { id: job.id }, data: { attempts: { decrement: 1 }, errorMessage: 'Provedor limitou o envio — reprocessar' } });
         return 'throttled';
       } else {
-        const newAttempts = job.attempts + 1;
-        await prisma.emailJob.update({
-          where: { id: job.id },
-          data: { status: newAttempts >= MAX_ATTEMPTS ? 'failed' : 'pending', errorMessage: templatedResult.error },
-        });
-        return 'failed';
+        return recordFailure(job, templatedResult.error);
       }
     }
 
@@ -313,9 +384,7 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
         await prisma.emailJob.update({ where: { id: job.id }, data: { attempts: { decrement: 1 }, errorMessage: 'Provedor limitou o envio — reprocessar' } });
         return 'throttled';
       } else {
-        const newAttempts = job.attempts + 1;
-        await prisma.emailJob.update({ where: { id: job.id }, data: { status: newAttempts >= MAX_ATTEMPTS ? 'failed' : 'pending', errorMessage: insightResult.error } });
-        return 'failed';
+        return recordFailure(job, insightResult.error);
       }
     }
 
@@ -402,16 +471,7 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
       await prisma.emailJob.update({ where: { id: job.id }, data: { attempts: { decrement: 1 }, errorMessage: 'Provedor limitou o envio — reprocessar' } });
       return 'throttled';
     } else {
-      // Se excedeu tentativas, marcar como failed permanente
-      const newAttempts = job.attempts + 1;
-      await prisma.emailJob.update({
-        where: { id: job.id },
-        data: {
-          status: newAttempts >= MAX_ATTEMPTS ? 'failed' : 'pending',
-          errorMessage: result.error,
-        },
-      });
-      return 'failed';
+      return recordFailure(job, result.error);
     }
   } catch (err: any) {
     console.error(`[EmailCron] Erro no job ${job.id}:`, err?.message);
@@ -423,15 +483,9 @@ async function processJob(job: EmailJobRow, ctx: BatchContext): Promise<JobOutco
       }).catch(() => {});
       return 'sent';
     }
-    const newAttempts = job.attempts + 1;
-    await prisma.emailJob.update({
-      where: { id: job.id },
-      data: {
-        status: newAttempts >= MAX_ATTEMPTS ? 'failed' : 'pending',
-        errorMessage: err?.message || 'Erro inesperado',
-      },
-    });
-    return 'failed';
+    // Erro antes do envio (ex.: banco lento ao montar a filipeta). Se o
+    // próprio registro também falhar, o job fica "pending" e volta no próximo cron.
+    return recordFailure(job, err?.message || 'Erro inesperado').catch(() => 'transient' as JobOutcome);
   }
 }
 
@@ -469,15 +523,27 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
     let sent = 0;
     let failed = 0;
     let skipped = 0;
+    let retrying = 0;
     let throttled = false;
+    let unstable = false;
+    let consecutiveTransient = 0;
+    const timeLeft = () => Date.now() - runStartedAt < RUN_BUDGET_MS;
+
+    let requeued = 0;
+    try {
+      requeued = await requeueTodaysTransientFailures();
+      if (requeued > 0) console.log(`[EmailCron] ${requeued} e-mail(s) de hoje com falha temporária voltaram para a fila.`);
+    } catch (e: any) {
+      console.warn('[EmailCron] Não foi possível reenfileirar as falhas temporárias de hoje:', e?.message);
+    }
 
     // Esvazia a fila: puxa lotes até não sobrar pendente (ou o tempo acabar).
-    while (!throttled && Date.now() - runStartedAt < RUN_BUDGET_MS) {
+    while (!throttled && !unstable && timeLeft()) {
       // Prioridade: reset/boas-vindas saem antes das filipetas (ver email-queue.ts).
       const pendingJobs = await prisma.emailJob.findMany({
         where: {
           status: 'pending',
-          attempts: { lt: MAX_ATTEMPTS },
+          attempts: { lt: MAX_TRANSIENT_ATTEMPTS },
           ...(seen.size > 0 ? { id: { notIn: [...seen] } } : {}),
         },
         orderBy: [{ priority: 'asc' }, { createdAt: 'asc' }],
@@ -491,10 +557,17 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       // Pool de envio paralelo: CONCURRENCY e-mails ao mesmo tempo, sem espera.
       let cursor = 0;
       const worker = async () => {
-        while (!throttled && cursor < pendingJobs.length) {
+        while (!throttled && !unstable && timeLeft() && cursor < pendingJobs.length) {
           const job = pendingJobs[cursor++];
           const outcome = await processJob(job, ctx);
           processed++;
+          if (outcome === 'transient') {
+            retrying++;
+            if (++consecutiveTransient >= MAX_CONSECUTIVE_TRANSIENT) {
+              unstable = true;
+              console.warn('[EmailCron] Várias falhas temporárias seguidas (timeout/conexão); o restante fica para a próxima execução.');
+            }
+          } else if (outcome === 'sent' || outcome === 'skipped') consecutiveTransient = 0;
           if (outcome === 'sent') sent++;
           else if (outcome === 'failed') failed++;
           else if (outcome === 'skipped') skipped++;
@@ -507,8 +580,8 @@ export async function GET(req: NextRequest): Promise<NextResponse> {
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, pendingJobs.length) }, worker));
     }
 
-    console.log(`[EmailCron] Processados: ${processed}, enviados: ${sent}, falhas: ${failed}, pulados: ${skipped}, limitado: ${throttled}, ${Date.now() - runStartedAt}ms`);
-    return NextResponse.json({ processed, sent, failed, skipped, throttled });
+    console.log(`[EmailCron] Processados: ${processed}, enviados: ${sent}, falhas: ${failed}, a tentar de novo: ${retrying}, pulados: ${skipped}, reenfileirados hoje: ${requeued}, limitado: ${throttled}, instável: ${unstable}, ${Date.now() - runStartedAt}ms`);
+    return NextResponse.json({ processed, sent, failed, retrying, skipped, requeued, throttled, unstable });
   } catch (error: any) {
     console.error('[EmailCron] Erro fatal:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
