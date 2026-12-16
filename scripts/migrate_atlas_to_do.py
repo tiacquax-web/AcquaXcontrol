@@ -6,8 +6,8 @@ Regra: usar _id como chave de deduplicação (nunca sobrescreve)
 import pymongo
 from datetime import datetime
 
-ATLAS_URI = 'mongodb+srv://ruivagiulia_db_user:MUWnoaseItSukxnY@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol'
-DO_URI    = 'mongodb+srv://doadmin:Tm014AtR79y6ZS83@db-mongodb-acquaxc-nyc3-81713-2abc9433.mongo.ondigitalocean.com/AcquaXControl_PRD?authSource=admin&tls=true'
+ATLAS_URI = 'mongodb+srv://USUARIO:SENHA@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol'
+DO_URI    = 'mongodb+srv://doadmin:SENHA@db-mongodb-acquaxc-nyc3-81713-2abc9433.mongo.ondigitalocean.com/AcquaXControl_PRD?authSource=admin&tls=true'
 
 print("=" * 60)
 print("MIGRAÇÃO Atlas → Digital Ocean")

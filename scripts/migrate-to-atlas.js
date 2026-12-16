@@ -5,7 +5,7 @@
 const { MongoClient } = require('mongodb');
 
 const LOCAL_URL = 'mongodb://127.0.0.1:27017/acquax?directConnection=true';
-const ATLAS_URL = 'mongodb+srv://ruivagiulia_db_user:TA6sFicLYx36r7LF@acquaxcontrol.btmiqax.mongodb.net/acquax?appName=acquaxcontrol';
+const ATLAS_URL = 'mongodb+srv://USUARIO:SENHA@acquaxcontrol.btmiqax.mongodb.net/acquax?appName=acquaxcontrol';
 
 const COLLECTIONS = [
   'User',

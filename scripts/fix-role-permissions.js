@@ -1,7 +1,7 @@
 const { MongoClient } = require('mongodb');
 const { v4: uuidv4 } = require('uuid');
 
-const ATLAS_URL = 'mongodb+srv://ruivagiulia_db_user:MUWnoaseItSukxnY@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol';
+const ATLAS_URL = 'mongodb+srv://USUARIO:SENHA@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol';
 
 // =====================================================
 // SÍNDICO e ADMINISTRADORA:

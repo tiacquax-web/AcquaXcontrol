@@ -13,8 +13,8 @@ Estas 3 coisas são **CRÍTICAS** e devem estar salvas em local seguro (ex: cofr
 
 | Item | Valor | Onde usar |
 |------|-------|-----------|
-| MongoDB Digital Ocean URI | `mongodb+srv://doadmin:Tm014AtR79y6ZS83@db-mongodb-acquaxc-nyc3-81713-2abc9433.mongo.ondigitalocean.com/AcquaXControl_PRD?authSource=admin&tls=true` | Variável `DATABASE_URL` no Vercel |
-| MongoDB Atlas URI (backup) | `mongodb+srv://ruivagiulia_db_user:MUWnoaseItSukxnY@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol` | Backup — não usar mais como principal |
+| MongoDB Digital Ocean URI | `mongodb+srv://doadmin:SENHA@db-mongodb-acquaxc-nyc3-81713-2abc9433.mongo.ondigitalocean.com/AcquaXControl_PRD?authSource=admin&tls=true` | Variável `DATABASE_URL` no Vercel |
+| MongoDB Atlas URI (backup) | `mongodb+srv://USUARIO:SENHA@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol` | Backup — não usar mais como principal |
 | JWT Secret | `acquax-super-secret-jwt-key-2024` | Variável `JWT_SECRET` no Vercel |
 | GitHub | https://github.com/tiacquax-web/AcquaXcontrol | Código-fonte |
 
@@ -55,10 +55,10 @@ Copie isso exatamente no painel do Vercel em **Settings → Environment Variable
 
 ```env
 # === BANCO DE DADOS (Digital Ocean — banco principal) ===
-DATABASE_URL="mongodb+srv://doadmin:Tm014AtR79y6ZS83@db-mongodb-acquaxc-nyc3-81713-2abc9433.mongo.ondigitalocean.com/AcquaXControl_PRD?authSource=admin&tls=true"
+DATABASE_URL="mongodb+srv://doadmin:SENHA@db-mongodb-acquaxc-nyc3-81713-2abc9433.mongo.ondigitalocean.com/AcquaXControl_PRD?authSource=admin&tls=true"
 
 # === AUTENTICAÇÃO ===
-JWT_SECRET="acquax-super-secret-jwt-key-2024"
+JWT_SECRET="GERE_UMA_CHAVE_FORTE"
 # ⚠️ TROQUE O JWT_SECRET POR UM MAIS FORTE! Use: openssl rand -base64 64
 
 # === URLs DA APLICAÇÃO ===
@@ -100,8 +100,8 @@ git checkout principal
 ```bash
 # Crie o arquivo .env na raiz do projeto
 cat > .env << 'EOF'
-DATABASE_URL="mongodb+srv://ruivagiulia_db_user:MUWnoaseItSukxnY@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol"
-JWT_SECRET="acquax-super-secret-jwt-key-2024"
+DATABASE_URL="mongodb+srv://USUARIO:SENHA@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol"
+JWT_SECRET="GERE_UMA_CHAVE_FORTE"
 NEXT_PUBLIC_BASE_URL="http://localhost:3000"
 NEXT_PUBLIC_API_URL="http://localhost:3000/api"
 EMAIL_USER="seu-email@gmail.com"
@@ -253,7 +253,7 @@ AcquaXcontrol/
 2. Vá em **...** (três pontos) → **Command Line Tools**
 3. Use `mongodump`:
 ```bash
-mongodump --uri="mongodb+srv://ruivagiulia_db_user:MUWnoaseItSukxnY@acquaxcontrol.gtkok07.mongodb.net/acquax" --out=./backup-$(date +%Y%m%d)
+mongodump --uri="mongodb+srv://USUARIO:SENHA@acquaxcontrol.gtkok07.mongodb.net/acquax" --out=./backup-$(date +%Y%m%d)
 ```
 
 ### Restaurar banco:
