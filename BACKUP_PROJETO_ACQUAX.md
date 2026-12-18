@@ -83,7 +83,7 @@
 | Campo | Valor |
 |-------|-------|
 | **EMAIL_USER** | ti.acquax@gmail.com |
-| **EMAIL_PASS** | Giulia@Acquax2026!! |
+| **EMAIL_PASS** | SENHA_DO_EMAIL |
 
 ---
 
@@ -92,10 +92,10 @@
 ### `.env` local (sandbox/desenvolvimento)
 ```env
 # Banco de dados MongoDB Atlas
-DATABASE_URL="mongodb+srv://ruivagiulia_db_user:MUWnoaseItSukxnY@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol"
+DATABASE_URL="mongodb+srv://USUARIO:SENHA@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol"
 
 # JWT Secret para autenticação
-JWT_SECRET="acquax-super-secret-jwt-key-2024"
+JWT_SECRET="GERE_UMA_CHAVE_FORTE"
 
 # URL da aplicação (local/sandbox)
 NEXT_PUBLIC_BASE_URL="http://localhost:3001"
@@ -103,7 +103,7 @@ NEXT_PUBLIC_API_URL="http://localhost:3001/api"
 
 # Email (nodemailer) - recuperação de senha
 EMAIL_USER="ti.acquax@gmail.com"
-EMAIL_PASS="Giulia@Acquax2026!!"
+EMAIL_PASS="SENHA_DO_EMAIL"
 ```
 
 ### Variáveis de Ambiente na Vercel (produção)
@@ -111,12 +111,12 @@ EMAIL_PASS="Giulia@Acquax2026!!"
 
 | Nome | Valor |
 |------|-------|
-| `DATABASE_URL` | `mongodb+srv://ruivagiulia_db_user:MUWnoaseItSukxnY@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol` |
+| `DATABASE_URL` | `mongodb+srv://USUARIO:SENHA@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol` |
 | `JWT_SECRET` | `acquax-super-secret-jwt-key-2024` |
 | `NEXT_PUBLIC_BASE_URL` | `https://acqua-xcontrol.vercel.app` |
 | `NEXT_PUBLIC_API_URL` | `https://acqua-xcontrol.vercel.app/api` |
 | `EMAIL_USER` | `ti.acquax@gmail.com` |
-| `EMAIL_PASS` | `Giulia@Acquax2026!!` |
+| `EMAIL_PASS` | `SENHA_DO_EMAIL` |
 
 > ⚠️ **ATENÇÃO:** Os nomes das variáveis devem estar em **inglês** exatamente como acima. Nomes em português (ex: `URL_DO_BANCO_DE_DADOS`) não funcionam.
 
@@ -511,12 +511,12 @@ npm install
 
 # 3. Criar arquivo .env na raiz
 cat > .env << 'EOF'
-DATABASE_URL="mongodb+srv://ruivagiulia_db_user:MUWnoaseItSukxnY@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol"
-JWT_SECRET="acquax-super-secret-jwt-key-2024"
+DATABASE_URL="mongodb+srv://USUARIO:SENHA@acquaxcontrol.gtkok07.mongodb.net/acquax?appName=acquaxcontrol"
+JWT_SECRET="GERE_UMA_CHAVE_FORTE"
 NEXT_PUBLIC_BASE_URL="http://localhost:3000"
 NEXT_PUBLIC_API_URL="http://localhost:3000/api"
 EMAIL_USER="ti.acquax@gmail.com"
-EMAIL_PASS="Giulia@Acquax2026!!"
+EMAIL_PASS="SENHA_DO_EMAIL"
 EOF
 
 # 4. Gerar cliente Prisma
