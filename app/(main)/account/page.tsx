@@ -2,15 +2,16 @@
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Input } from "@/components/ui/input";
-import { useCurrentUser, useUpdateCurrentUser } from "@/hooks/useCurrentUser";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { fetchUpdateCurrentUser } from "@/services/myUserService";
 import { useToast } from "@/hooks/use-toast";
 import { useEffect, useState } from "react";
 
 export default function Account() {
     const { user, loading, error } = useCurrentUser();
-    const { updateUser, loading: saving, error: saveError } = useUpdateCurrentUser();
+    const [saving, setSaving] = useState(false);
     const { toast } = useToast();
-    const [form, setForm] = useState<{ name: string; email: string; password: string; confirmPassword: string }>({ name: "", email: "", password: "", confirmPassword: "" });
+    const [form, setForm] = useState<{ name: string; email: string; currentPassword: string; password: string; confirmPassword: string }>({ name: "", email: "", currentPassword: "", password: "", confirmPassword: "" });
 
     useEffect(() => {
         if (user && typeof user === "object") {
@@ -34,21 +35,34 @@ export default function Account() {
             });
             return;
         }
+        if (form.password && !form.currentPassword) {
+            toast({
+                title: "Informe a senha atual",
+                description: "Para trocar a senha, digite primeiro a sua senha atual.",
+                variant: "destructive",
+            });
+            return;
+        }
         const updateData: any = { name: form.name, email: form.email };
-        if (form.password) updateData.password = form.password;
+        if (form.password) {
+            updateData.password = form.password;
+            updateData.currentPassword = form.currentPassword;
+        }
         try {
-            const updated = await updateUser(updateData);
+            setSaving(true);
+            // Chama o serviço direto para mostrar a mensagem exata do servidor (ex.: "Senha atual incorreta.")
+            const updated = await fetchUpdateCurrentUser(updateData);
             if (updated) {
                 toast({
                     title: "Dados atualizados com sucesso!",
                     description: "Suas informações foram salvas.",
                     variant: "default",
                 });
-                setForm(f => ({ ...f, password: "", confirmPassword: "" }));
+                setForm(f => ({ ...f, currentPassword: "", password: "", confirmPassword: "" }));
             } else {
                 toast({
                     title: "Erro ao salvar",
-                    description: saveError || "Não foi possível atualizar os dados. Tente novamente.",
+                    description: "Não foi possível atualizar os dados. Tente novamente.",
                     variant: "destructive",
                 });
             }
@@ -58,6 +72,8 @@ export default function Account() {
                 description: err?.response?.data?.error || err?.message || "Erro inesperado ao salvar os dados.",
                 variant: "destructive",
             });
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -86,12 +102,16 @@ export default function Account() {
                     <section>
                         <h2 className="text-lg font-bold mb-2">Segurança</h2>
                         <div className="mb-4">
+                            <label className="block mb-1">Senha atual</label>
+                            <Input name="currentPassword" type="password" autoComplete="current-password" value={form.currentPassword} onChange={handleChange} placeholder="Necessária só para trocar a senha" />
+                        </div>
+                        <div className="mb-4">
                             <label className="block mb-1">Nova senha</label>
-                            <Input name="password" type="password" value={form.password} onChange={handleChange} placeholder="Deixe em branco para não alterar" />
+                            <Input name="password" type="password" autoComplete="new-password" value={form.password} onChange={handleChange} placeholder="Deixe em branco para não alterar" />
                         </div>
                         <div className="mb-4">
                             <label className="block mb-1">Confirmar nova senha</label>
-                            <Input name="confirmPassword" type="password" value={form.confirmPassword} onChange={handleChange} placeholder="Confirme a nova senha" />
+                            <Input name="confirmPassword" type="password" autoComplete="new-password" value={form.confirmPassword} onChange={handleChange} placeholder="Confirme a nova senha" />
                         </div>
                     </section>
                     <section>

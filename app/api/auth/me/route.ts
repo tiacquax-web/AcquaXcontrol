@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getUserByValidSession, updateCurrentUser, validateUserSession } from '@/lib/users';
 import jwt from 'jsonwebtoken';
 import prisma from '@/lib/prisma';
+import { compare } from 'bcryptjs';
+import { recordPasswordChange } from '@/lib/services/password-change-audit';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'acquax-super-secret-jwt-key-2024';
 
@@ -61,8 +63,25 @@ export async function PUT(req: NextRequest): Promise<Response> {
         return NextResponse.json({ error: 'Você não pode editar outro usuário nessa funcionalidade.' }, { status: 403 });
     }
     
-    // Update user data
+    // Troca de senha voluntária ("Minha conta") exige a senha atual. No primeiro
+    // acesso (mustUpdateCredentials) a pessoa acabou de entrar com a senha
+    // provisória, então não pedimos de novo.
     const passwordBeingChanged = !!(data as any).password;
+    const currentPassword = (data as any).currentPassword;
+    delete (data as any).currentPassword;
+    if (passwordBeingChanged && !(user as any).mustUpdateCredentials) {
+        if (!currentPassword || typeof currentPassword !== 'string') {
+            return NextResponse.json({ error: 'Informe a senha atual para trocar a senha.' }, { status: 400 });
+        }
+        const stored = await prisma.user.findUnique({ where: { id: (user as any).id }, select: { password: true } });
+        const ok = !!stored?.password && await compare(currentPassword, stored.password);
+        if (!ok) {
+            console.warn('[senha] Senha atual incorreta ao tentar trocar a senha:', (user as any).email);
+            return NextResponse.json({ error: 'Senha atual incorreta.' }, { status: 400 });
+        }
+    }
+
+    // Update user data
     const { user: updatedUser, error: updateError, status: updateStatus } = await updateCurrentUser((user as any).id, data, userId, req);
     if (updateError) return NextResponse.json({ error: updateError }, { status: updateStatus });
     if (!updatedUser) return NextResponse.json({ error: 'Erro interno — entidade não atualizada.' }, { status: 500 });
@@ -80,6 +99,17 @@ export async function PUT(req: NextRequest): Promise<Response> {
     const hadMustUpdate = (user as any).mustUpdateCredentials;
     const nowMustUpdate = (updatedUser as any).mustUpdateCredentials;
     const shouldRotateSession = passwordBeingChanged || (hadMustUpdate && !nowMustUpdate);
+
+    if (passwordBeingChanged) {
+        await recordPasswordChange({
+            req,
+            targetUserId: (user as any).id,
+            via: hadMustUpdate ? 'primeiro-acesso' : 'minha-conta',
+            changedByUserId: userId,
+            // No primeiro acesso a pessoa acabou de receber a senha provisória: não precisa de aviso.
+            notify: !hadMustUpdate,
+        });
+    }
 
     if (shouldRotateSession) {
         try {

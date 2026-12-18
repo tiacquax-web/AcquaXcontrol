@@ -145,6 +145,7 @@ export default function FirstAccess() {
               <Input
                 name="password"
                 type="password"
+                                        autoComplete="new-password"
                 value={form.password}
                 onChange={handleChange}
                 required
@@ -159,6 +160,7 @@ export default function FirstAccess() {
               <Input
                 name="confirmPassword"
                 type="password"
+                                        autoComplete="new-password"
                 value={form.confirmPassword}
                 onChange={handleChange}
                 required

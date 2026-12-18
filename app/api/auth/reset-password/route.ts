@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { hash } from 'bcryptjs';
+import { recordPasswordChange } from '@/lib/services/password-change-audit';
 
 export async function POST(req: Request) {
   try {
@@ -39,6 +40,8 @@ export async function POST(req: Request) {
         mustUpdateCredentials: false,
       },
     });
+
+    await recordPasswordChange({ req, targetUserId: user.id, via: 'recuperacao', changedByUserId: null, changedByLabel: 'link de recuperação' });
 
     return NextResponse.json({ message: 'Senha redefinida com sucesso' });
   } catch (error) {

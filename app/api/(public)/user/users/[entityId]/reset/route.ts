@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
 import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
 import { hash } from 'bcryptjs';
+import { recordPasswordChange } from '@/lib/services/password-change-audit';
 import prisma from '@/lib/prisma';
 import { sendEmail, isEmailConfigured } from '@/lib/services/email-service';
 import { isBlockedEmailDomain } from '@/lib/services/filipeta-email-dispatcher';
@@ -57,6 +58,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ent
         });
 
         // Enviar email com a senha temporária (se senha foi gerada automaticamente)
+        // Com senha temporária o próprio e-mail de redefinição já avisa o usuário.
+        await recordPasswordChange({ req, targetUserId: entityId, via: 'admin-redefinir', changedByUserId: userId, notify: !!newPassword });
+
         let emailSent = false;
         let emailError: string | null = null;
 

@@ -134,6 +134,7 @@ export default function UserModal({ isOpen, onClose, onSave, user, handleDeleteR
                                             id="password"
                                             name="password"
                                             type="password"
+                                        autoComplete="new-password"
                                             value={formData.password || ""}
                                             onChange={handleChange}
                                             required
@@ -227,6 +228,7 @@ export default function UserModal({ isOpen, onClose, onSave, user, handleDeleteR
                                         id="password"
                                         name="password"
                                         type="password"
+                                        autoComplete="new-password"
                                         placeholder="Deixe em branco se não deseja alterar"
                                         value={formData.password || ""}
                                         onChange={handleChange}
@@ -372,6 +374,7 @@ function ResetUserSection({ userId, userName }: { userId: string; userName: stri
                                 <Input
                                     id="reset-password"
                                     type="password"
+                                        autoComplete="new-password"
                                     placeholder="Deixe em branco para gerar automaticamente"
                                     value={newPassword}
                                     onChange={e => setNewPassword(e.target.value)}

@@ -5,6 +5,7 @@ import { updateUser, validateUserSession } from "@/lib/users"
 import { sendEmail, isEmailConfigured } from '@/lib/services/email-service';
 import { isBlockedEmailDomain } from '@/lib/services/filipeta-email-dispatcher';
 import { NextRequest, NextResponse } from "next/server"
+import { recordPasswordChange } from '@/lib/services/password-change-audit';
 
 export async function PUT(req: NextRequest, { params }: { params: Promise<{ entityId: string }> }): Promise<Response> {
     try {
@@ -53,6 +54,10 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ enti
 
         if ('password' in user) {
             user.password = undefined; // Remove password from the response
+        }
+
+        if ((body as any).password) {
+            await recordPasswordChange({ req, targetUserId: entityId, via: 'admin-editar', changedByUserId: userId });
         }
 
         // Enviar aviso somente quando um email novo foi cadastrado/alterado.

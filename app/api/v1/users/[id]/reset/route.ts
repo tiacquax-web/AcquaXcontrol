@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { authenticateApiKey, logApiUsage } from '@/lib/api/apiKeyAuth';
 import { hash } from 'bcryptjs';
+import { recordPasswordChange } from '@/lib/services/password-change-audit';
 import prisma from '@/lib/prisma';
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
@@ -82,6 +83,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             data: updateData,
             select: { id: true, name: true, email: true, mustUpdateCredentials: true },
         });
+
+        await recordPasswordChange({ req, targetUserId: id, via: 'api-v1', changedByUserId: null, changedByLabel: `api-key ${auth.apiKey!.id}`, notify: !!newPassword });
 
         await logApiUsage({
             apiKeyId: auth.apiKey!.id,
