@@ -71,6 +71,7 @@ const RESOURCES = [
     { key: "blocks", label: "Blocos" },
     { key: "apartments", label: "Apartamentos" },
     { key: "reports", label: "Relatórios" },
+    { key: "reservoirs", label: "Reservatórios" },
 ]
 
 const ACTIONS = [

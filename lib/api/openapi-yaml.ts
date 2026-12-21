@@ -45,6 +45,8 @@ tags:
     description: Condomínios, unidades e medidores
   - name: Leituras
     description: Consulta e envio de leituras
+  - name: Telemetria
+    description: Envio automático de leituras de medidores e de nível de reservatórios (SigmaPi)
   - name: Relatórios
     description: Consumo e faturamento por unidade e mês
   - name: Usuários
@@ -308,6 +310,103 @@ paths:
                   - index: 0
                     error: "Medidor não encontrado: inexistente"
                 summary: "0 leitura(s) criada(s), 1 erro(s)."
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /telemetry/meters:
+    post:
+      tags: [Telemetria]
+      summary: Envia leituras de telemetria dos medidores
+      description: |
+        Permissão \`readings:create\`. Lote de até **1000** itens; aceita várias leituras
+        por dia para o mesmo medidor (substitui a importação da Group Link).
+
+        O medidor é encontrado pelo **número de série** (\`serialNumber\`), comparado com o
+        campo GL Id e, se não houver, com o Registro/Chassi do medidor no AcquaX.
+        \`reading\` é o **valor acumulado do medidor** (índice do totalizador, em m³).
+        Reenviar a mesma leitura (mesmo medidor e mesma data/hora) não duplica: ela é
+        contada em \`duplicates\`. Itens com problema voltam em \`errors\` e não impedem os demais.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [readings]
+              properties:
+                readings:
+                  type: array
+                  maxItems: 1000
+                  items: { $ref: "#/components/schemas/TelemetryMeterInput" }
+            example:
+              readings:
+                - serialNumber: "3617387165"
+                  reading: 1234.567
+                  readAt: "2026-12-21T14:00:00-03:00"
+                - serialNumber: "3617387165"
+                  reading: 1234.912
+                  readAt: "2026-12-21T15:00:00-03:00"
+                  alerts: ["REVERSE_FLOW"]
+      responses:
+        "200":
+          description: Ao menos um item gravado ou já existente (pode haver recusas em \`errors\`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelemetryResult" }
+        "400": { description: Corpo inválido }
+        "413": { description: Mais de 1000 itens no lote }
+        "422":
+          description: Nenhum item aceito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelemetryResult" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+
+  /telemetry/reservoirs:
+    post:
+      tags: [Telemetria]
+      summary: Envia o nível dos reservatórios (caixas d'água)
+      description: |
+        Permissão \`reservoirs:create\`. Lote de até **1000** itens.
+        O reservatório é encontrado por \`reservoirId\` (ID do AcquaX) ou por \`reservoirName\`
+        (nome cadastrado em Reservatórios, sem diferenciar maiúsculas). Se houver dois
+        reservatórios com o mesmo nome, use \`reservoirId\`.
+        Reenviar a mesma leitura (mesmo reservatório e mesma data/hora) não duplica.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [readings]
+              properties:
+                readings:
+                  type: array
+                  maxItems: 1000
+                  items: { $ref: "#/components/schemas/TelemetryReservoirInput" }
+            example:
+              readings:
+                - reservoirName: "Porto Mare 1"
+                  level: 2.35
+                  readAt: "2026-12-21T14:00:00-03:00"
+                  batteryVoltage: 3.6
+                - reservoirName: "Porto Mare 2"
+                  level: 1.80
+                  readAt: "2026-12-21T14:00:00-03:00"
+      responses:
+        "200":
+          description: Ao menos um item gravado ou já existente (pode haver recusas em \`errors\`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelemetryResult" }
+        "400": { description: Corpo inválido }
+        "413": { description: Mais de 1000 itens no lote }
+        "422":
+          description: Nenhum item aceito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TelemetryResult" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
 
@@ -656,6 +755,47 @@ components:
               index: { type: integer }
               error: { type: string }
         summary: { type: string, example: "1 leitura(s) criada(s), 0 erro(s)." }
+
+    TelemetryMeterInput:
+      type: object
+      required: [serialNumber, reading, readAt]
+      properties:
+        serialNumber: { type: string, description: "Número de série do medidor", example: "3617387165" }
+        reading: { type: number, description: "Valor acumulado do medidor (m³)" }
+        readAt: { type: string, format: date-time, description: "Data/hora da leitura, ISO 8601 com fuso" }
+        alerts: { type: array, items: { type: string }, description: "Alarmes do equipamento (opcional)" }
+
+    TelemetryReservoirInput:
+      type: object
+      required: [level, readAt]
+      properties:
+        reservoirId: { type: string, format: uuid, description: "ID do reservatório no AcquaX" }
+        reservoirName: { type: string, description: "Nome do reservatório (alternativa ao ID)", example: "Porto Mare 1" }
+        level: { type: number, description: "Nível da água em metros" }
+        readAt: { type: string, format: date-time, description: "Data/hora da leitura, ISO 8601 com fuso" }
+        rawLevel: { type: number, description: "Nível bruto do sensor (opcional)" }
+        distance: { type: number, description: "Distância medida pelo sensor (opcional)" }
+        temperature: { type: number, description: "Temperatura em °C (opcional)" }
+        batteryVoltage: { type: number, description: "Tensão da bateria em V (opcional)" }
+        signalQuality: { type: number, description: "SNR (opcional)" }
+        signalStrength: { type: number, description: "RSSI (opcional)" }
+        deviceName: { type: string, description: "Nome do equipamento (opcional)" }
+
+    TelemetryResult:
+      type: object
+      properties:
+        received: { type: integer, description: "Itens recebidos" }
+        created: { type: integer, description: "Leituras gravadas" }
+        duplicates: { type: integer, description: "Itens que já existiam (ignorados)" }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              index: { type: integer, description: "Posição do item no lote (começa em 0)" }
+              id: { type: string, description: "Número de série ou reservatório informado" }
+              error: { type: string }
+        summary: { type: string, example: "2 gravada(s), 0 já existia(m), 0 recusada(s)." }
 
     Report:
       type: object
