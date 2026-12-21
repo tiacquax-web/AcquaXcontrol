@@ -18,6 +18,8 @@ export async function GET() {
             complexes: '/api/v1/complexes',
             apartments: '/api/v1/apartments',
             reports: '/api/v1/reports',
+            'telemetry.meters': 'POST /api/v1/telemetry/meters',
+            'telemetry.reservoirs': 'POST /api/v1/telemetry/reservoirs',
         },
         authentication: 'Bearer Token (API Key)',
         rateLimit: '300 req/min (padrão)',
