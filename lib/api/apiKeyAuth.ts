@@ -123,8 +123,10 @@ export async function authenticateApiKey(
         return { apiKey: null, error: 'Token inválido.', status: 401 };
     }
 
-    // Chave sem condomínio definido lê todos os condomínios: só vale se o dono for da equipe AcquaX.
-    if (!record.scopeComplexId) {
+    // Chave sem condomínio definido alcança todos os condomínios: só vale se o dono for da equipe AcquaX.
+    // O envio de dados (`:create`, usado pela telemetria) não mostra nada de ninguém e segue como antes.
+    const onlySendsData = requiredPermissions.length > 0 && requiredPermissions.every(p => p.endsWith(':create'));
+    if (!record.scopeComplexId && !onlySendsData) {
         const owner = await getUserContextsForActionOnEntity(record.ownerId, 'apiKey', 'read');
         if (!owner.system) {
             console.warn(`[apiKeyAuth] Chave ${record.id} recusada: sem condomínio definido e dono fora da equipe.`);
