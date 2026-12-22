@@ -3,6 +3,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
 import prisma from '@/lib/prisma';
+import { complexScopeWhere, getAccessScope } from '@/lib/access-scope';
 import { latestReportByComplex } from '@/lib/services/latest-report-by-complex';
 import { serverError } from '@/lib/safeError';
 
@@ -22,6 +23,8 @@ export async function GET(req: NextRequest): Promise<Response> {
         // Base query for complexes
         const where: any = {
             AND: [
+                // só os condomínios que a pessoa administra
+                await complexScopeWhere(await getAccessScope(userId)),
                 // soft-delete filter
                 { OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] },
                 // optional single complex filter

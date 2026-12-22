@@ -1,7 +1,7 @@
 // API: /api/user/users/[entityId]/reset — Redefinir/Restaurar acesso do usuário
 import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { getAccessScope, resettableUserIds } from '@/lib/access-scope';
 import { hash } from 'bcryptjs';
 import { recordPasswordChange } from '@/lib/services/password-change-audit';
 import prisma from '@/lib/prisma';
@@ -15,7 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ent
         if (!userId) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
         // Verificar permissão de atualização de usuários
-        const contexts = await getUserContextsForActionOnEntity(userId, 'user', 'update');
+        const contexts = await getAccessScope(userId);
         const hasPermission = contexts.system || contexts.companyIds.length > 0 ||
             contexts.complexIds.length > 0 || contexts.blockIds.length > 0;
         if (!hasPermission) return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
@@ -26,6 +26,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ent
 
         const targetUser = await prisma.user.findUnique({ where: { id: entityId } });
         if (!targetUser) return NextResponse.json({ error: 'Usuário não encontrado' }, { status: 404 });
+
+        // Quem redefine a senha de alguém passa a ver tudo que essa pessoa vê
+        const allowedUserIds = await resettableUserIds(contexts);
+        if (allowedUserIds !== null && !allowedUserIds.includes(entityId)) {
+            return NextResponse.json({ error: 'Não autorizado a redefinir este usuário' }, { status: 403 });
+        }
 
         // Proteção contra redefinição do admin principal
         if (targetUser.email === 'admin@acquax.com' && !contexts.system) {

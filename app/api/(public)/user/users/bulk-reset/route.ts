@@ -15,7 +15,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { getAccessScope, resettableUserIds } from '@/lib/access-scope';
 import { hash } from 'bcryptjs';
 import prisma from '@/lib/prisma';
 import { ContextType } from '@prisma/client';
@@ -48,13 +48,12 @@ export async function POST(req: NextRequest): Promise<Response> {
         if (!userId) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
         // ── Verificar permissão de atualização de usuários ─────────────────────────
-        const contexts = await getUserContextsForActionOnEntity(userId, 'user', 'update');
+        const contexts = await getAccessScope(userId);
         const hasPermission =
             contexts.system ||
             contexts.companyIds.length > 0 ||
             contexts.complexIds.length > 0 ||
-            contexts.blockIds.length > 0 ||
-            contexts.apartmentIds.length > 0;
+            contexts.blockIds.length > 0;
         if (!hasPermission) return NextResponse.json({ error: 'Não autorizado' }, { status: 403 });
 
         // ── Parsear body ───────────────────────────────────────────────────────────
@@ -179,6 +178,12 @@ export async function POST(req: NextRequest): Promise<Response> {
             targetUserIds = matchingUsers
                 .filter(u => contexts.system || u.email !== 'admin@acquax.com')
                 .map(u => u.id);
+        }
+
+        const allowedUserIds = await resettableUserIds(contexts);
+        if (allowedUserIds !== null) {
+            const allowed = new Set(allowedUserIds);
+            targetUserIds = targetUserIds.filter(id => allowed.has(id));
         }
 
         if (targetUserIds.length === 0) {

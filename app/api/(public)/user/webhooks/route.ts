@@ -64,6 +64,10 @@ export async function POST(req: NextRequest): Promise<Response> {
         if (sessionError) return NextResponse.json({ error: sessionError }, { status: sessionStatus });
         if (!userId) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
+        // O webhook recebe eventos de todos os condomínios
+        const { system } = await getUserContextsForActionOnEntity(userId, 'webhook', 'create');
+        if (!system) return NextResponse.json({ error: 'Somente a equipe AcquaX pode criar webhooks.' }, { status: 403 });
+
         const body = await req.json();
         const { name, url, events = [], description, maxRetries = 3, secret, headers = {} } = body;
 

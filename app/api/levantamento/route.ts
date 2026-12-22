@@ -5,9 +5,8 @@
  * Ver lib/services/levantamento-service.ts.
  */
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
 import { validateUserSession } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { allowedApartmentIds, getAccessScope } from '@/lib/access-scope';
 import { isUtilityKey } from '@/lib/utility-types';
 import { gerarLevantamento, type MesRef } from '@/lib/services/levantamento-service';
 
@@ -28,22 +27,6 @@ function mesesEntre(from: string, to: string): MesRef[] | null {
     year: String(Math.floor((inicio + i) / 12)),
     month: String(((inicio + i) % 12) + 1).padStart(2, '0'),
   }));
-}
-
-type Contextos = Awaited<ReturnType<typeof getUserContextsForActionOnEntity>>;
-
-/** Vê o condomínio inteiro: sistema, empresa, condomínio ou bloco dele. */
-async function veCondominioInteiro(ctx: Contextos, complexId: string): Promise<boolean> {
-  if (ctx.system || ctx.complexIds.includes(complexId)) return true;
-  if (ctx.companyIds.length > 0) {
-    const cx = await prisma.complex.findUnique({ where: { id: complexId }, select: { companyId: true } });
-    if (cx?.companyId && ctx.companyIds.includes(cx.companyId)) return true;
-  }
-  if (ctx.blockIds.length > 0) {
-    const bloco = await prisma.block.findFirst({ where: { id: { in: ctx.blockIds }, complexId }, select: { id: true } });
-    if (bloco) return true;
-  }
-  return false;
 }
 
 function levantamentoDeExemplo({ month, year }: MesRef) {
@@ -85,17 +68,18 @@ export async function GET(req: NextRequest): Promise<Response> {
       );
     }
 
-    const contextos = await getUserContextsForActionOnEntity(userId, 'apartmentConsumptionReport', 'read');
+    const escopo = await getAccessScope(userId);
 
     // "Ver como morador": unidade fictícia usada por administradores no preview.
-    if (apartmentId?.startsWith('preview-') && contextos.system) {
+    if (apartmentId?.startsWith('preview-') && escopo.system) {
       return NextResponse.json({ months: meses.map(levantamentoDeExemplo) });
     }
 
     let apartmentIds: string[] | undefined = apartmentId ? [apartmentId] : undefined;
-    if (!(await veCondominioInteiro(contextos, complexId))) {
-      // Morador: somente as próprias unidades.
-      apartmentIds = contextos.apartmentIds.filter((id): id is string => !!id && (!apartmentId || id === apartmentId));
+    const permitidos = await allowedApartmentIds(escopo, complexId);
+    if (permitidos !== null) {
+      // Morador: as próprias unidades. Responsável por bloco: as unidades do bloco.
+      apartmentIds = permitidos.filter(id => !apartmentId || id === apartmentId);
     }
 
     return NextResponse.json({ months: await gerarLevantamento({ complexId, meses, utilityType, apartmentIds }) });

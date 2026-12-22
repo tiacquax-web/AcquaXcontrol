@@ -371,6 +371,8 @@ export class ReadingLinkService {
     try {
       // Verificar permissões
       const contexts = await getUserContextsForActionOnEntity(userId, PermissionableEntity.reading, 'read');
+      // Leitura sem medidor não tem unidade nem condomínio: só a equipe AcquaX vê.
+      if (!contexts.system) return { readings: [], totalCount: 0, deviceGroups: [] };
 
       const baseWhere: any = {
         deletedAt: null,
@@ -480,6 +482,7 @@ export class ReadingLinkService {
     try {
       // Verificar permissões
       const contexts = await getUserContextsForActionOnEntity(userId, PermissionableEntity.reading, 'read');
+      if (!contexts.system) return [];
 
       // Usar groupBy para eficiência
       const result = await prisma.reading.groupBy({

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
 import prisma from '@/lib/prisma';
+import { canSeeApartment, getAccessScope } from '@/lib/access-scope';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,10 @@ export async function GET(req: NextRequest): Promise<Response> {
 
     if (!apartmentId) {
       return NextResponse.json({ error: 'apartment_id é obrigatório' }, { status: 400 });
+    }
+
+    if (!(await canSeeApartment(await getAccessScope(userId), apartmentId))) {
+      return NextResponse.json({ error: 'Sem permissão para esta unidade' }, { status: 403 });
     }
 
     // Buscar todos os relatórios do ano para o apartamento e utilitário específico

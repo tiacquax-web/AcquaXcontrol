@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { validateUserSession } from '@/lib/users';
+import { denyUnlessSystem } from '@/lib/require-system';
 import { GlImportService } from '@/lib/services/gl-import-service';
 
 export const runtime = 'nodejs';
@@ -12,10 +12,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     const cronAuthorized = Boolean(
       cronSecret && authHeader === `Bearer ${cronSecret}`,
     );
-    const { userId } = await validateUserSession(req);
-    if (!cronAuthorized && !userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const denied = cronAuthorized ? null : await denyUnlessSystem(req);
+    if (denied) return denied;
 
     const body = await req.json().catch(() => ({}));
     const fromDaysAgo = body.fromDays ?? 27;

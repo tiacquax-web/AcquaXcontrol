@@ -12,7 +12,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { getAccessScope, meterScopeWhere } from '@/lib/access-scope';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -26,8 +26,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
 
     // Verifica permissão — somente admins
     const { isValidPermissionableEntity } = await import('@/lib/prisma');
-    const contexts = await getUserContextsForActionOnEntity(userId, 'meter', 'update');
-    if (!contexts || Object.keys(contexts).length === 0) {
+    const scope = await getAccessScope(userId);
+    if (!scope.system && !scope.companyIds.length && !scope.complexIds.length) {
       return NextResponse.json({ error: 'Apenas administradores podem atualizar glIds em lote.' }, { status: 403 });
     }
 
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
     // Busca todos os medidores pelos chassi informados
     const allChassis = validRows.map((r) => r.chassi);
     const existingMeters = await prisma.meter.findMany({
-      where: { register: { in: allChassis }, deletedAt: null },
+      where: { AND: [{ register: { in: allChassis } }, await meterScopeWhere(scope)] },
       select: { id: true, register: true, glId: true },
     });
 

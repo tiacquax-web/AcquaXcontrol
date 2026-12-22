@@ -15,7 +15,7 @@ import { UTILITY_KEYS, utilityFromText } from '@/lib/utility-types';
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { isSessionValid } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { apartmentScopeWhere, getAccessScope, linkedComplexIds, reportScopeWhere, seesWholeComplex } from '@/lib/access-scope';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
@@ -69,28 +69,13 @@ export async function POST(req: NextRequest): Promise<Response> {
     const anoPedido = Number(body?.ano) || 0;
 
     // ── Escopo do usuário (mesma regra da tela) ───────────────────────────────
-    const ctx = await getUserContextsForActionOnEntity(userId, 'apartmentConsumptionReport', 'read');
-    const isSystem = ctx.system || ctx.companyIds.length > 0;
-
-    const escopo: Record<string, any> = {};
-    if (!isSystem) {
-      if (ctx.complexIds.length) escopo.complexId = { in: ctx.complexIds };
-      else if (ctx.apartmentIds.length) escopo.apartmentId = { in: ctx.apartmentIds };
-      else return NextResponse.json({ erro: 'sem_permissao', mensagem: 'Você não tem acesso a relatórios de consumo.' });
+    const scope = await getAccessScope(userId);
+    const complexosPermitidos = await linkedComplexIds(scope); // null = todos
+    if (complexosPermitidos?.length === 0) {
+      return NextResponse.json({ erro: 'sem_permissao', mensagem: 'Você não tem acesso a relatórios de consumo.' });
     }
-
-    // Quem é morador puro (só apartamento) só pode citar o condomínio das próprias
-    // unidades: derivamos a lista a partir dos apartamentos dele.
-    let complexosPermitidos = ctx.complexIds;
-    if (!isSystem && !complexosPermitidos.length && ctx.apartmentIds.length) {
-      const meus = await prisma.apartment.findMany({
-        where: { id: { in: ctx.apartmentIds } },
-        select: { block: { select: { complexId: true } }, complexId: true },
-      });
-      complexosPermitidos = Array.from(new Set(
-        meus.map(a => a.complexId || a.block?.complexId).filter(Boolean) as string[],
-      ));
-    }
+    // Entram sempre como AND: o condomínio e a unidade pedidos só reduzem o escopo.
+    const [escopoRelatorio, escopoUnidade] = await Promise.all([reportScopeWhere(scope), apartmentScopeWhere(scope)]);
 
     // ── Condomínio: resolver por nome DENTRO do escopo do usuário ─────────────
     let complexId: string | null = null;
@@ -100,9 +85,8 @@ export async function POST(req: NextRequest): Promise<Response> {
       const candidatos = await prisma.complex.findMany({
         where: {
           deletedAt: null,
-          ...(escopo.complexId ? { id: escopo.complexId } : {}),
-          ...(isSystem ? {} : { id: { in: complexosPermitidos } }),
-          ...(isSystem && body?.companyId ? { companyId: body.companyId } : {}),
+          ...(complexosPermitidos !== null ? { id: { in: complexosPermitidos } } : {}),
+          ...(scope.system && body?.companyId ? { companyId: body.companyId } : {}),
         },
         select: { id: true, socialName: true, aliasName: true, company: { select: { name: true } } },
         take: 600, // nomes são poucos; o casamento é feito por nome normalizado (sem acento)
@@ -134,8 +118,8 @@ export async function POST(req: NextRequest): Promise<Response> {
       }
       complexId = achados[0].id;
       condominioNome = achados[0].socialName;
-    } else if (escopo.complexId?.in?.length === 1) {
-      complexId = escopo.complexId.in[0];
+    } else if (complexosPermitidos?.length === 1 && await seesWholeComplex(scope, complexosPermitidos[0])) {
+      complexId = complexosPermitidos[0];
     }
 
     // ── Unidade (opcional) ───────────────────────────────────────────────────
@@ -146,7 +130,7 @@ export async function POST(req: NextRequest): Promise<Response> {
           deletedAt: null,
           name: unidade.trim(),
           ...(complexId ? { complexId } : {}),
-          ...(escopo.apartmentId ? { id: escopo.apartmentId } : {}),
+          AND: [escopoUnidade],
           ...(bloco ? { block: { name: bloco.trim() } } : {}),
         },
         select: { id: true, name: true, block: { select: { name: true } } },
@@ -179,6 +163,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       const ultimo = await prisma.apartmentConsumptionReport.findFirst({
         where: {
           deletedAt: null,
+          AND: [escopoRelatorio],
           ...(complexId ? { complexId } : {}),
           ...(apartmentIds ? { apartmentId: { in: apartmentIds } } : {}),
         },
@@ -195,7 +180,7 @@ export async function POST(req: NextRequest): Promise<Response> {
       deletedAt: null,
       monthRef: { in: competencias.map(c => c.mes) },
       yearRef: { in: competencias.map(c => c.ano) },
-      ...escopo,
+      AND: [escopoRelatorio],
       ...(complexId ? { complexId } : {}),
       ...(apartmentIds ? { apartmentId: { in: apartmentIds } } : {}),
       ...(utilityFromText(tipo) ? { utilityType: utilityFromText(tipo) as any } : {}),
@@ -207,12 +192,12 @@ export async function POST(req: NextRequest): Promise<Response> {
         return NextResponse.json({ erro: 'informe_mes_ano', mensagem: 'Informe o condomínio, o mês e o ano para listar as unidades sem leitura.' });
       }
       const aptos = await prisma.apartment.findMany({
-        where: { deletedAt: null, complexId, ...escopo },
+        where: { deletedAt: null, complexId, AND: [escopoUnidade] },
         select: { id: true, name: true, block: { select: { name: true } } },
       });
       const comRelatorio = await prisma.apartmentConsumptionReport.findMany({
         where: {
-          deletedAt: null, complexId,
+          deletedAt: null, complexId, AND: [escopoRelatorio],
           monthRef: String(mesPedido).padStart(2, '0'), yearRef: String(anoPedido),
         },
         select: { apartmentId: true },

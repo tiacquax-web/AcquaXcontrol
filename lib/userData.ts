@@ -3,6 +3,7 @@ import { ContextType, PermissionableEntity, Prisma } from '@prisma/client';
 import { getUserContexts, getUserContextsForActionOnEntity, getUserContextsForEntity } from '@/lib/userContexts';
 import { cleanWhere } from './utils';
 import { apartmentIdsOfComplexes, apartmentIdsOfCompanies } from '@/lib/scope-ids';
+import { NO_ACCESS_WHERE } from '@/lib/access-scope';
 
 // MongoDB-safe "not deleted" filter — matches records where deletedAt is null
 // OR where the field was never set (absent in older MongoDB documents).
@@ -318,7 +319,7 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
                                 // Filtro do contexto BUSCADO
                                 id: contextType === ContextType.company ? contextId : undefined,
                             },
-                            !hasSystemPermission ? { OR: [{ id: { in: contexts.companyIds } }] } : {},
+                            hasSystemPermission ? {} : contexts.companyIds.length > 0 ? { id: { in: contexts.companyIds } } : NO_ACCESS_WHERE,
                             extraWhere,
                         ]
                     }),
@@ -357,7 +358,7 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
                                 socialName: search ? { contains: search, mode: "insensitive" } : undefined,
                                 companyId: contextType === ContextType.company ? contextId : undefined,
                             },
-                            complexWhereOr && complexWhereOr.length > 0 ? { OR: complexWhereOr } : {},
+                            complexWhereOr ? (complexWhereOr.length > 0 ? { OR: complexWhereOr } : NO_ACCESS_WHERE) : {},
                             extraWhere,
                         ]
                     }),
@@ -397,7 +398,7 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
                                 complexId: contextType === ContextType.complex ? contextId : undefined,
                                 companyId: contextType === ContextType.company ? contextId : undefined,
                             },
-                            blockWhereOr && blockWhereOr.length > 0 ? { OR: blockWhereOr } : {},
+                            blockWhereOr ? (blockWhereOr.length > 0 ? { OR: blockWhereOr } : NO_ACCESS_WHERE) : {},
                             extraWhere,
                         ]
                     }),
@@ -462,7 +463,7 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
                                 name: search ? { contains: search, mode: "insensitive" } : undefined,
                             },
                             mergedContextFilter,
-                            aptWhereOr && aptWhereOr.length > 0 ? { OR: aptWhereOr } : {},
+                            aptWhereOr ? (aptWhereOr.length > 0 ? { OR: aptWhereOr } : NO_ACCESS_WHERE) : {},
                             cleanExtraWhere,
                         ]
                     }),
@@ -495,7 +496,7 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
                                 blockId: contextType === ContextType.block ? contextId : undefined,
                                 complexId: contextType === ContextType.complex ? contextId : undefined,
                                 companyId: contextType === ContextType.company ? contextId : undefined,
-                                OR: meterWhereOr && meterWhereOr.length > 0 ? meterWhereOr : undefined,
+                                OR: meterWhereOr ? (meterWhereOr.length > 0 ? meterWhereOr : [NO_ACCESS_WHERE]) : undefined,
                             }
                         ]
                     }),
@@ -712,7 +713,7 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
                 });
 
                 const dealershipReadingsCount = await prisma.dealershipReading.count({ 
-                    where: cleanWhere({ ...dealershipReadingsQuery.where, deletedAt: null }) 
+                    where: dealershipReadingsQuery.where
                 });
 
                 return { entity: dealershipReadings, totalCount: dealershipReadingsCount, error: null, status: 200 };
@@ -785,7 +786,7 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
                         AND: [
                             notDeleted,
                             mergedReportContext,
-                            reportUserOr && reportUserOr.length > 0 ? { OR: reportUserOr } : {},
+                            reportUserOr ? (reportUserOr.length > 0 ? { OR: reportUserOr } : NO_ACCESS_WHERE) : {},
                             dealershipReadingFilter,
                             // Busca por nome do apartment fica nos includes, se necessário
                             search ? {
@@ -925,6 +926,9 @@ async function getEntityListData(userId: string, entityType: PermissionableEntit
                         return { entity: [], totalCount: 0, error: null, status: 200 };
                     }
                 }
+
+                // cleanWhere remove `{ in: [] }`, e a lista passaria a mostrar todos os usuários
+                if (scopedUserIds?.length === 0) return { entity: [], totalCount: 0, error: null, status: 200 };
 
                 const usersWhere: any = cleanWhere({
                     AND: [

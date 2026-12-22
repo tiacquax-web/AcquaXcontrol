@@ -101,6 +101,8 @@ export async function POST(req: NextRequest): Promise<Response> {
 
         const contexts = await getUserContextsForActionOnEntity(userId, 'apiKey', 'create');
         const isAdmin = contexts.system;
+        // Uma chave sem condomínio definido lê os dados de TODOS os condomínios.
+        if (!isAdmin) return NextResponse.json({ error: 'Somente a equipe AcquaX pode criar chaves de API.' }, { status: 403 });
 
         const body = await req.json();
         const {

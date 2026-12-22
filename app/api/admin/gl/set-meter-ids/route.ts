@@ -16,6 +16,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
+import { denyUnlessSystem } from '@/lib/require-system';
 import prisma from '@/lib/prisma';
 
 export const runtime = 'nodejs';
@@ -38,10 +39,9 @@ interface SetMeterIdsBody {
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     // ── Autenticação ──────────────────────────────────────────────────────────
-    const { userId, error: sessionError } = await validateUserSession(req);
-    if (sessionError || !userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const denied = await denyUnlessSystem(req);
+    if (denied) return denied;
+    const { userId } = await validateUserSession(req);
 
     // ── Validação do body ─────────────────────────────────────────────────────
     let body: SetMeterIdsBody;
@@ -182,10 +182,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
-    const { userId, error: sessionError } = await validateUserSession(req);
-    if (sessionError || !userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const denied = await denyUnlessSystem(req);
+    if (denied) return denied;
 
     const complexId = req.nextUrl.searchParams.get('complexId');
     if (!complexId) {

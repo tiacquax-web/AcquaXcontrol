@@ -1,6 +1,7 @@
 import prisma from '@/lib/prisma';
 import { PermissionableEntity } from '@prisma/client';
 import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { getAccessScope, meterScopeWhere } from '@/lib/access-scope';
 import { buildOrConditions } from '@/lib/utils';
 import { ReadingLinkService } from './reading-link-service';
 
@@ -111,8 +112,8 @@ export class DeviceManagementService {
             if (dateTo) whereConditions.readAt.lte = dateTo;
         }
 
-        // TODO: Aplicar filtros de contexto se necessário
-        // Por enquanto, assumindo que leituras IoT não têm restrições de contexto diretas
+        // Leitura sem medidor não tem unidade nem condomínio: só a equipe AcquaX vê.
+        if (!hasSystemPermission) return { readings: [], total: 0 };
 
         const [readings, total] = await Promise.all([
             prisma.reading.findMany({
@@ -156,6 +157,21 @@ export class DeviceManagementService {
         };
     }
 
+    private static async visibleDeviceIds(userId: string): Promise<string[]> {
+        const meters = await prisma.meter.findMany({
+            where: { AND: [await meterScopeWhere(await getAccessScope(userId))] },
+            select: { id: true },
+        });
+        const links = await prisma.meterDeviceLink.findMany({
+            where: {
+                meterId: { in: meters.map(meter => meter.id) },
+                OR: [{ endDate: null }, { endDate: { isSet: false } }, { endDate: { gte: new Date() } }],
+            },
+            select: { deviceId: true },
+        });
+        return [...new Set(links.map(link => link.deviceId))];
+    }
+
     /**
      * Busca devices com informações de status
      */
@@ -180,6 +196,11 @@ export class DeviceManagementService {
         const whereConditions: any = {
             deletedAt: null,
         };
+
+        // Fora da equipe, só os dispositivos ligados hoje a um medidor que a pessoa pode ver
+        if (!hasSystemPermission) {
+            whereConditions.AND = [{ deviceId: { in: await this.visibleDeviceIds(userId) } }];
+        }
 
         // Filtros opcionais
         if (deviceId) {

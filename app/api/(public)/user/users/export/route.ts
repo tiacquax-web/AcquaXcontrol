@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isSessionValid } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { getAccessScope, visibleUserIds } from '@/lib/access-scope';
 import prisma from '@/lib/prisma';
 import * as XLSX from 'xlsx';
 
@@ -16,9 +16,9 @@ export async function POST(req: NextRequest): Promise<Response> {
         if (!validSession) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
         const userId = validSession.userId;
-        const contexts = await getUserContextsForActionOnEntity(userId, 'user', 'update');
+        const contexts = await getAccessScope(userId);
         const hasPermission = contexts.system || contexts.companyIds.length > 0 ||
-            contexts.complexIds.length > 0 || contexts.blockIds.length > 0 || contexts.apartmentIds.length > 0;
+            contexts.complexIds.length > 0 || contexts.blockIds.length > 0;
         if (!hasPermission) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
         const body = await req.json();
@@ -77,6 +77,10 @@ export async function POST(req: NextRequest): Promise<Response> {
         if (userIds.length > 0) andClauses.push({ id: { in: userIds } });
         if (filteredByComplexUserIds !== null) andClauses.push({ id: { in: filteredByComplexUserIds } });
         if (filteredByRoleUserIds !== null) andClauses.push({ id: { in: filteredByRoleUserIds } });
+
+        // Só pessoas dos condomínios/blocos que o solicitante administra
+        const allowedUserIds = await visibleUserIds(contexts);
+        if (allowedUserIds !== null) andClauses.push({ id: { in: allowedUserIds } });
 
         const whereClause = { AND: andClauses };
 
