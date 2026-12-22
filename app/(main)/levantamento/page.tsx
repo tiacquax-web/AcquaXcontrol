@@ -538,19 +538,29 @@ export default function LevantamentoPage() {
     return undefined;
   }, [isMorador, userApartments]);
 
-  const fetchMonth = useCallback(async (month: string, year: string, complexId: string, aptId?: string, utilityType?: UtilityType) => {
-    const params: Record<string, string> = { month, year };
-    if (complexId) params.complex_id = complexId;
-    if (aptId) params.apartment_id = aptId;
-    if (utilityType) params.utility_type = utilityType;
+  // PERF: uma única chamada para o período inteiro (antes era uma por mês, e
+  // cada uma relia no banco os mesmos apartamentos e leituras anteriores).
+  const fetchPeriodo = useCallback(async (meses: typeof ALL_MONTHS, complexId: string, utilityType: UtilityType, aptId?: string) => {
+    const primeiro = meses[0];
+    const ultimo = meses[meses.length - 1];
     const res = await axios.get<{
-    list: MeterReportItem[];
-    dealershipReadings?: MeterReportItem['dealershipReading'][];
-  }>(`${API}/meter-report`, { params, withCredentials: true });
-    return {
-      items: res.data.list ?? [],
-      dealershipReading: res.data.dealershipReadings?.[0] ?? null,
-    };
+      months: Array<{
+        month: string;
+        year: string;
+        items: MeterReportItem[];
+        dealershipReading: MeterReportItem['dealershipReading'] | null;
+      }>;
+    }>(`${API}/levantamento`, {
+      params: {
+        complex_id: complexId,
+        utility_type: utilityType,
+        from: `${primeiro.year}-${primeiro.month}`,
+        to: `${ultimo.year}-${ultimo.month}`,
+        ...(aptId ? { apartment_id: aptId } : {}),
+      },
+      withCredentials: true,
+    });
+    return res.data.months;
   }, []);
 
   // Guarda de corrida: cada execucao do efeito (mudanca de condominio, mes ou
@@ -578,37 +588,25 @@ export default function LevantamentoPage() {
       error: null,
     })));
 
-    // Busca paralela
-    selectedMonths.forEach(async (m, idx) => {
-      try {
-        const result = await fetchMonth(m.month, m.year, selectedComplexId!, apartmentIdFilter, selectedUtility);
+    fetchPeriodo(selectedMonths, selectedComplexId, selectedUtility, apartmentIdFilter)
+      .then(meses => {
         // Resposta de uma selecao anterior (outro tipo/condominio/mes): ignora.
         if (seq !== buscaSeq.current) return;
-        // Defesa extra: nunca renderiza um relatorio de outro tipo no card.
-        // (registros legados sem utilityType continuam passando)
-        const items = result.items.filter(
-          item => !item.utilityType || item.utilityType === selectedUtility
-        );
-        setMonthsData(prev => {
-          const next = [...prev];
-          if (next[idx]) next[idx] = {
-            ...next[idx],
-            items,
-            dealershipReading: result.dealershipReading,
+        setMonthsData(prev => prev.map(md => {
+          const recebido = meses.find(m => m.month === md.month && m.year === md.year);
+          return {
+            ...md,
+            items: recebido?.items ?? [],
+            dealershipReading: recebido?.dealershipReading ?? null,
             loading: false,
           };
-          return next;
-        });
-      } catch (e: any) {
+        }));
+      })
+      .catch((e: any) => {
         if (seq !== buscaSeq.current) return;
-        setMonthsData(prev => {
-          const next = [...prev];
-          if (next[idx]) next[idx] = { ...next[idx], loading: false, error: e?.message ?? 'Erro' };
-          return next;
-        });
-      }
-    });
-  }, [selectedComplexId, selectedMonths, apartmentIdFilter, fetchMonth, selectedUtility]);
+        setMonthsData(prev => prev.map(md => ({ ...md, loading: false, error: e?.message ?? 'Erro' })));
+      });
+  }, [selectedComplexId, selectedMonths, apartmentIdFilter, fetchPeriodo, selectedUtility]);
 
   // Tarifas do período (a conta de cada mês pode ter tarifa própria; várias
   // tarifas no mesmo condomínio vêm separadas por "/")
@@ -621,6 +619,7 @@ export default function LevantamentoPage() {
 
   const isAnyLoading = monthsData.some(m => m.loading);
   const allLoaded = monthsData.length > 0 && !isAnyLoading;
+  const erroBusca = monthsData.some(m => m.error);
 
   // ── Montar mapa de unidades → consumos por mês ───────────────────────────────
   interface AptRow {
@@ -999,8 +998,16 @@ export default function LevantamentoPage() {
         </div>
       )}
 
+      {/* Falha na busca — sem isto a tela dizia "nenhum dado encontrado" */}
+      {allLoaded && erroBusca && (
+        <Alert variant="destructive" className="print:hidden">
+          <Info className="w-4 h-4" />
+          <AlertDescription>Não foi possível carregar o levantamento. Tente novamente em instantes.</AlertDescription>
+        </Alert>
+      )}
+
       {/* Resultado vazio */}
-      {allLoaded && aptRows.length === 0 && (
+      {allLoaded && !erroBusca && aptRows.length === 0 && (
         <div className="flex flex-col items-center justify-center py-16 text-muted-foreground print:hidden">
           <utilityConfig.icon className="w-12 h-12 mb-3 opacity-30" />
           <p className="font-medium">Nenhum dado de {utilityConfig.label.toLowerCase()} encontrado</p>
