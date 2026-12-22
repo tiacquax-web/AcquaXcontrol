@@ -14,6 +14,7 @@
 import { NextRequest } from 'next/server';
 import { compare } from 'bcryptjs';
 import prisma from '@/lib/prisma';
+import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
 import { ApiKeyStatus } from '@prisma/client';
 
 export interface AuthenticatedApiKey {
@@ -120,6 +121,17 @@ export async function authenticateApiKey(
     const isValid = await compare(secret, record.keyHash);
     if (!isValid) {
         return { apiKey: null, error: 'Token inválido.', status: 401 };
+    }
+
+    // Chave sem condomínio definido alcança todos os condomínios: só vale se o dono for da equipe AcquaX.
+    // O envio de dados (`:create`, usado pela telemetria) não mostra nada de ninguém e segue como antes.
+    const onlySendsData = requiredPermissions.length > 0 && requiredPermissions.every(p => p.endsWith(':create'));
+    if (!record.scopeComplexId && !onlySendsData) {
+        const owner = await getUserContextsForActionOnEntity(record.ownerId, 'apiKey', 'read');
+        if (!owner.system) {
+            console.warn(`[apiKeyAuth] Chave ${record.id} recusada: sem condomínio definido e dono fora da equipe.`);
+            return { apiKey: null, error: 'Esta chave não tem permissão para acessar os dados.', status: 403 };
+        }
     }
 
     // Verifica restrição de IP

@@ -3,17 +3,15 @@
 // OTIMIZADO: queries paralelas, sem buscar todos os 285 condomínios com detalhes pesados
 import { NextRequest, NextResponse } from 'next/server';
 import { serverError } from '@/lib/safeError';
-import { validateUserSession } from '@/lib/users';
+import { denyUnlessSystem } from '@/lib/require-system';
 import prisma from '@/lib/prisma';
 import { latestReportByComplex } from '@/lib/services/latest-report-by-complex';
 import { format, startOfDay, endOfDay, subDays } from 'date-fns';
 
 export async function GET(req: NextRequest): Promise<Response> {
   try {
-    const { userId, error: sessionError } = await validateUserSession(req);
-    if (sessionError || !userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const denied = await denyUnlessSystem(req);
+    if (denied) return denied;
 
     const today = new Date();
     const todayStart = startOfDay(today);

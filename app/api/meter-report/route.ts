@@ -2,7 +2,7 @@
 // Retorna filipeta data agregada por mês/ano/condomínio (sem precisar do dealershipReadingId)
 import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { allowedApartmentIds, canSeeApartment, getAccessScope, reportScopeWhere } from '@/lib/access-scope';
 import prisma from '@/lib/prisma';
 
 function getPreviousMonths(year: number, month: number, count: number) {
@@ -36,16 +36,11 @@ export async function GET(req: NextRequest): Promise<Response> {
       return NextResponse.json({ error: 'month and year are required' }, { status: 400 });
     }
 
-    // Determinar contexto do usuário (morador vs admin)
-    const contexts = await getUserContextsForActionOnEntity(userId, 'apartmentConsumptionReport', 'read');
-    
-    // Admin se tiver permissão de sistema, empresa, condomínio ou bloco
-    const isSystem = contexts.system || contexts.companyIds.length > 0 || contexts.complexIds.length > 0 || contexts.blockIds.length > 0;
-    const userApartmentIds = contexts.apartmentIds;
+    const scope = await getAccessScope(userId);
 
     // Se for um teste de preview (IDs começando com preview-), simulamos sucesso se for admin
     const isPreviewApt = apartmentId?.startsWith('preview-');
-    if (isPreviewApt && isSystem) {
+    if (isPreviewApt && scope.system) {
         return NextResponse.json({
             list: [{
                 id: 'preview-report',
@@ -103,11 +98,18 @@ export async function GET(req: NextRequest): Promise<Response> {
 
     if (apartmentId) {
       where.apartmentId = apartmentId;
-    } else if (!isSystem && userApartmentIds.length > 0) {
-      // Morador: filtra apenas seus apartamentos
-      where.apartmentId = { in: userApartmentIds };
-    } else if (!isSystem && userApartmentIds.length === 0) {
-      return NextResponse.json({ list: [], totalCount: 0, dealershipReadings: [] });
+    }
+
+    // LGPD: os filtros da tela só reduzem o que a pessoa já pode ver.
+    if (apartmentId) {
+      if (!(await canSeeApartment(scope, apartmentId))) {
+        return NextResponse.json({ list: [], totalCount: 0, dealershipReadings: [] });
+      }
+    } else if (complexId) {
+      const allowedIds = await allowedApartmentIds(scope, complexId);
+      if (allowedIds !== null) where.apartmentId = { in: allowedIds };
+    } else {
+      where.AND = [await reportScopeWhere(scope)];
     }
 
     const currentReports = await prisma.apartmentConsumptionReport.findMany({
@@ -231,6 +233,10 @@ export async function GET(req: NextRequest): Promise<Response> {
       OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }],
     };
     if (complexId) drWhere.complexId = complexId;
+    else if (!scope.system) {
+      // Só as contas dos condomínios que apareceram nos relatórios permitidos.
+      drWhere.complexId = { in: [...new Set(currentReports.map(r => r.complexId).filter((id): id is string => !!id))] };
+    }
 
     const dealershipReadingsPromise = prisma.dealershipReading.findMany({
       where: drWhere,

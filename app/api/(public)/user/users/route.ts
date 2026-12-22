@@ -202,8 +202,10 @@ export async function GET(req: NextRequest): Promise<Response> {
         const list = entity.map((u: any) => {
             const loc = locationMap.get(u.id)
             const updatedBySelf = !!u.updatedByUserId && u.updatedByUserId === u.id
+            // O hash da senha e o token de redefinição nunca saem do servidor
+            const { password: _password, resetToken: _resetToken, resetTokenExpiry: _resetTokenExpiry, ...safeUser } = u
             return {
-                ...u,
+                ...safeUser,
                 complexId: loc?.complexId ?? null,
                 complexName: loc?.complexName ?? null,
                 blockId: loc?.blockId ?? null,

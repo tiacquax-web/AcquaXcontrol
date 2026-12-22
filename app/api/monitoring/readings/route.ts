@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import prisma from '@/lib/prisma'
 import { isSessionValid } from '@/lib/users'
-import { PermissionAction, PermissionableEntity } from '@prisma/client'
-import { userHasPermission } from '@/lib/userContexts'
+import { filterVisibleMeterIds, getAccessScope } from '@/lib/access-scope'
 
 /*
   Fase 1 - Endpoint de agregação para dashboard de monitoramento de leituras.
@@ -38,13 +37,14 @@ export async function POST(req: NextRequest) {
     if (!validSession) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
   const userId = validSession.userId
 
-  const allowed = await userHasPermission(userId, PermissionableEntity.monitoringDashboard, PermissionAction.read)
-  if (!allowed) return NextResponse.json({ error: 'Proibido' }, { status: 403 })
-
     const body: MonitoringRequestBody = await req.json()
     if (!body.meterIds || body.meterIds.length === 0) {
       return NextResponse.json({ error: 'meterIds é obrigatório' }, { status: 400 })
     }
+
+    // Os IDs vêm do navegador: só entram os medidores que a pessoa pode ver.
+    const meterIds = await filterVisibleMeterIds(await getAccessScope(userId), body.meterIds)
+    if (meterIds.length === 0) return NextResponse.json({ error: 'Proibido' }, { status: 403 })
 
     const from = new Date(body.fromDate)
     const to = new Date(body.toDate)
@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
     const [rawReadings, rawGlAlarms, meterMetadata] = await Promise.all([
       prisma.reading.findMany({
         where: {
-          meterId: { in: body.meterIds },
+          meterId: { in: meterIds },
           readAt: { gte: from, lte: to },
           deletedAt: null,
           ...(alertsOnly ? { alerts: { not: null } } : {})
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
       }),
       prisma.glAlarm.findMany({
         where: {
-          meterId: { in: body.meterIds },
+          meterId: { in: meterIds },
           alarmAt: { gte: from, lte: to },
           deletedAt: null,
         },
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
         orderBy: { alarmAt: 'asc' },
       }),
       prisma.meter.findMany({
-        where: { id: { in: body.meterIds }, deletedAt: null },
+        where: { id: { in: meterIds }, deletedAt: null },
         select: { id: true, register: true, rotation: true },
       }),
     ])

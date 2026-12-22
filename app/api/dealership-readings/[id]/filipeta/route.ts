@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
 import prisma from '@/lib/prisma';
+import { allowedApartmentIds, getAccessScope } from '@/lib/access-scope';
 import { apartmentIdsOfBlocks } from '@/lib/scope-ids';
 
 // Helper function to get previous months
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   let dealershipReadingId: string = 'unknown';
   try {
     const { userId, error: sessionError } = await validateUserSession(req);
-    if (sessionError) {
+    if (sessionError || !userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
     
@@ -74,6 +75,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: 'Not Found: Dealership reading not found' }, { status: 404 });
     }
 
+    // LGPD: a conta é do condomínio inteiro, mas cada pessoa só recebe as unidades
+    // que pode ver. `null` = todas (equipe, administradora e síndico do condomínio).
+    const allowedIds = await allowedApartmentIds(await getAccessScope(userId), dealershipReading.complexId);
+    if (allowedIds !== null && allowedIds.length === 0) {
+      return NextResponse.json({ error: 'Você não tem permissão para ver esta conta.' }, { status: 403 });
+    }
+
     // Fast path: caller only needs metadata (e.g. complexId for pre-loading filters)
     if (metaOnly) {
       return NextResponse.json({
@@ -94,6 +102,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // (escalar, indexado). Mesmo conjunto de resultados.
     const blockApartmentIds = blockId ? await apartmentIdsOfBlocks([blockId]) : null;
     const apartmentFilters: any[] = [];
+    if (allowedIds !== null) apartmentFilters.push({ apartmentId: { in: allowedIds } });
     if (apartmentId) apartmentFilters.push({ apartmentId });
     if (blockApartmentIds) apartmentFilters.push({ apartmentId: { in: blockApartmentIds } });
 

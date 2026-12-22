@@ -12,17 +12,15 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { validateUserSession } from '@/lib/users';
+import { denyUnlessSystem } from '@/lib/require-system';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
-    const { userId, error: sessionError } = await validateUserSession(req);
-    if (sessionError || !userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const denied = await denyUnlessSystem(req);
+    if (denied) return denied;
 
     const { searchParams } = req.nextUrl;
     const fromDate = searchParams.get('fromDate');

@@ -65,6 +65,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ke
 
         const contexts = await getUserContextsForActionOnEntity(userId, 'apiKey', 'update');
         const isAdmin = contexts.system;
+        if (!isAdmin) return NextResponse.json({ error: 'Somente a equipe AcquaX pode alterar chaves de API.' }, { status: 403 });
 
         const { key, error, status } = await getKeyOrFail(keyId, userId, isAdmin);
         if (error) return NextResponse.json({ error }, { status });

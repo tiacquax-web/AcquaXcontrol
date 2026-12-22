@@ -7,7 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { isSessionValid } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { getAccessScope, wholeComplexIds } from '@/lib/access-scope';
 
 export const runtime = 'nodejs';
 export const maxDuration = 20;
@@ -23,13 +23,13 @@ export async function GET(req: NextRequest): Promise<Response> {
   if (!sessao) return NextResponse.json({ avisos: [] });
 
   const userId = sessao.userId;
-  const ctx = await getUserContextsForActionOnEntity(userId, 'apartmentConsumptionReport', 'read');
-  const isSystem = ctx.system || ctx.companyIds.length > 0;
+  const ctx = await getAccessScope(userId);
+  const equipe = ctx.system || ctx.companyIds.length > 0;
   const avisos: any[] = [];
 
   try {
     // ── Morador: a própria unidade ────────────────────────────────────────────
-    if (!isSystem && ctx.apartmentIds.length) {
+    if (!equipe && ctx.apartmentIds.length) {
       const relatorios = await prisma.apartmentConsumptionReport.findMany({
         where: { deletedAt: null, apartmentId: { in: ctx.apartmentIds } },
         select: { monthRef: true, yearRef: true, utilityType: true, consumption: true, totalUnit: true },
@@ -66,8 +66,8 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
 
     // ── Síndico/administrador: pendências do escopo ───────────────────────────
-    if (isSystem || ctx.complexIds.length) {
-      const escopoComplexos = isSystem ? undefined : ctx.complexIds;
+    const escopoComplexos = await wholeComplexIds(ctx); // null = todos
+    if (escopoComplexos === null || escopoComplexos.length) {
       const ultimas = await prisma.apartmentConsumptionReport.groupBy({
         by: ['monthRef', 'yearRef'],
         where: { deletedAt: null, ...(escopoComplexos ? { complexId: { in: escopoComplexos } } : {}) },

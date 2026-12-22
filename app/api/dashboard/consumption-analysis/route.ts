@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { PermissionableEntity } from '@prisma/client';
 import { validateUserSession } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
 import prisma from '@/lib/prisma';
+import { allowedApartmentIds, getAccessScope } from '@/lib/access-scope';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,18 +24,6 @@ function monthKeys(start: string, end: string) {
     cursor.setUTCMonth(cursor.getUTCMonth() + 1);
   }
   return result;
-}
-
-function allowedComplexWhere(contexts: Awaited<ReturnType<typeof getUserContextsForActionOnEntity>>) {
-  if (contexts.system) return {};
-  const or: any[] = [];
-  if (contexts.complexIds.length) or.push({ id: { in: contexts.complexIds } });
-  if (contexts.companyIds.length) or.push({ companyId: { in: contexts.companyIds } });
-  if (contexts.blockIds.length) or.push({ blocks: { some: { id: { in: contexts.blockIds } } } });
-  if (contexts.apartmentIds.length) {
-    or.push({ blocks: { some: { apartments: { some: { id: { in: contexts.apartmentIds } } } } } });
-  }
-  return or.length ? { OR: or } : { id: '__no_access__' };
 }
 
 export async function GET(req: NextRequest): Promise<Response> {
@@ -63,18 +50,20 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
     if (start > end) return NextResponse.json({ error: 'O período inicial não pode ser maior que o final' }, { status: 400 });
 
-    const contexts = await getUserContextsForActionOnEntity(userId, PermissionableEntity.apartment, 'read');
-    const residentOnly = !contexts.system &&
-      contexts.apartmentIds.length > 0 &&
-      contexts.blockIds.length === 0 &&
-      contexts.complexIds.length === 0 &&
-      contexts.companyIds.length === 0;
-    const effectiveApartmentId = apartmentId || (residentOnly && contexts.apartmentIds.length === 1 ? contexts.apartmentIds[0] : null);
+    // `null` = vê o condomínio inteiro; lista = só essas unidades (morador, bloco).
+    const allowedIds = await allowedApartmentIds(await getAccessScope(userId), complexId);
+    if (allowedIds !== null && allowedIds.length === 0) {
+      return NextResponse.json({ error: 'Sem permissão para este condomínio' }, { status: 403 });
+    }
+    if (apartmentId && allowedIds !== null && !allowedIds.includes(apartmentId)) {
+      return NextResponse.json({ error: 'Sem permissão para esta unidade' }, { status: 403 });
+    }
+    const effectiveApartmentId = apartmentId || (allowedIds?.length === 1 ? allowedIds[0] : null);
     const complex = await prisma.complex.findFirst({
-      where: { id: complexId, ...allowedComplexWhere(contexts) },
+      where: { id: complexId },
       select: { id: true, socialName: true, aliasName: true },
     });
-    if (!complex) return NextResponse.json({ error: 'Sem permissão para este condomínio' }, { status: 403 });
+    if (!complex) return NextResponse.json({ error: 'Condomínio não encontrado' }, { status: 404 });
 
     if (effectiveApartmentId) {
       const apartment = await prisma.apartment.findFirst({
@@ -86,15 +75,12 @@ export async function GET(req: NextRequest): Promise<Response> {
         select: { id: true },
       });
       if (!apartment) return NextResponse.json({ error: 'Unidade não pertence ao condomínio selecionado' }, { status: 400 });
-      if (!contexts.system && contexts.apartmentIds.length && !contexts.apartmentIds.includes(effectiveApartmentId) && !contexts.blockIds.length && !contexts.complexIds.length && !contexts.companyIds.length) {
-        return NextResponse.json({ error: 'Sem permissão para esta unidade' }, { status: 403 });
-      }
     }
 
     const apartmentScope = effectiveApartmentId
       ? { apartmentId: effectiveApartmentId }
-      : residentOnly
-        ? { apartmentId: { in: contexts.apartmentIds } }
+      : allowedIds !== null
+        ? { apartmentId: { in: allowedIds } }
         : {};
 
     const previousKeys = keys.map((key) => {
@@ -208,7 +194,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       const selected = effectiveApartmentId ? byApartment.get(effectiveApartmentId) : undefined;
       const dealership = dealershipByMonth.get(key);
       const condominiumConsumption = Number(dealership?.dealershipConsumption || dealership?.monthlyConsumption || 0);
-      const commonAreaConsumption = residentOnly ? null : Math.max(0, condominiumConsumption - total(consumptionValues));
+      const commonAreaConsumption = allowedIds !== null ? null : Math.max(0, condominiumConsumption - total(consumptionValues));
       const reference = selected || uniqueRows[0];
       const previousKey = previousKeys[keys.indexOf(key)];
       const previous = reference ? previousByApartmentMonth.get(`${reference.apartmentId}|${previousKey}`) : undefined;

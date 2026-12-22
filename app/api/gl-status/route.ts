@@ -11,6 +11,7 @@
 
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { allowedApartmentIds, getAccessScope } from '@/lib/access-scope';
 import { isSessionValid } from '@/lib/users';
 
 export const runtime = 'nodejs';
@@ -22,6 +23,11 @@ export async function GET(req: NextRequest) {
 
   const complexId = req.nextUrl.searchParams.get('complexId');
   if (!complexId) return NextResponse.json({ error: 'complexId obrigatório' }, { status: 400 });
+
+  const allowedIds = await allowedApartmentIds(await getAccessScope(validSession.userId), complexId);
+  if (allowedIds !== null && allowedIds.length === 0) {
+    return NextResponse.json({ error: 'Sem permissão para este condomínio' }, { status: 403 });
+  }
 
   // 1. Verificar se o condomínio tem medidores com GL vinculado
   const glMetersCount = await prisma.meter.count({

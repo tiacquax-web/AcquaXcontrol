@@ -11,7 +11,7 @@ import { UTILITY_LABELS } from '@/lib/utility-types';
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { isSessionValid } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { allowedApartmentIds, getAccessScope, linkedComplexIds } from '@/lib/access-scope';
 
 export const runtime = 'nodejs';
 export const maxDuration = 30;
@@ -69,31 +69,13 @@ export async function GET(req: NextRequest): Promise<Response> {
   }
 
   // ── Escopo ────────────────────────────────────────────────────────────────
-  const ctx = await getUserContextsForActionOnEntity(userId, 'apartmentConsumptionReport', 'read');
-  const isSystem = ctx.system || ctx.companyIds.length > 0;
-  const escopoComplexo = !isSystem && ctx.complexIds.length ? { id: { in: ctx.complexIds } } : {};
-  const escopoApartamento = !isSystem && !ctx.complexIds.length ? { id: { in: ctx.apartmentIds } } : {};
-
-  // Morador puro: só pode resolver o condomínio das próprias unidades.
-  let idsPermitidos: string[] | undefined;
-  if (!isSystem) {
-    idsPermitidos = ctx.complexIds.length ? ctx.complexIds : undefined;
-    if (!idsPermitidos && ctx.apartmentIds.length) {
-      const meus = await prisma.apartment.findMany({
-        where: { id: { in: ctx.apartmentIds } },
-        select: { complexId: true, block: { select: { complexId: true } } },
-      });
-      idsPermitidos = Array.from(new Set(
-        meus.map(a => a.complexId || a.block?.complexId).filter(Boolean) as string[],
-      ));
-    }
-  }
+  const scope = await getAccessScope(userId);
+  const idsPermitidos = await linkedComplexIds(scope);
 
   const todos = await prisma.complex.findMany({
     where: {
       deletedAt: null,
-      ...escopoComplexo,
-      ...(idsPermitidos ? { id: { in: idsPermitidos } } : {}),
+      ...(idsPermitidos !== null ? { id: { in: idsPermitidos } } : {}),
     },
     select: { id: true, socialName: true, aliasName: true },
     take: 600,
@@ -112,13 +94,15 @@ export async function GET(req: NextRequest): Promise<Response> {
 
   const complexId = achado.c.id;
   const condominioNome = achado.c.socialName;
+  // `null` = condomínio inteiro; lista = só as unidades que a pessoa pode ver
+  const unidadesPermitidas = await allowedApartmentIds(scope, complexId);
 
   // ── Unidade(s) ────────────────────────────────────────────────────────────
-  let apartmentIds: string[] | undefined;
+  let apartmentIds: string[] | undefined = unidadesPermitidas ?? undefined;
   if (unidade) {
     const numeroUnidade = unidade.replace(/[^0-9A-Za-z]/g, '');
     const candidatas = await prisma.apartment.findMany({
-      where: { deletedAt: null, complexId, ...(escopoApartamento.id ? escopoApartamento : {}) },
+      where: { deletedAt: null, complexId, ...(unidadesPermitidas !== null ? { id: { in: unidadesPermitidas } } : {}) },
       select: { id: true, name: true, block: { select: { name: true } } },
     });
     const filtradas = candidatas.filter(a => {
@@ -138,7 +122,6 @@ export async function GET(req: NextRequest): Promise<Response> {
     deletedAt: null, complexId, monthRef: mes, yearRef: ano,
     ...(apartmentIds ? { apartmentId: { in: apartmentIds } } : {}),
   };
-  if (!isSystem && escopoApartamento.id && !apartmentIds) where.apartmentId = escopoApartamento.id;
 
   const linhas = await prisma.apartmentConsumptionReport.findMany({
     where,

@@ -22,7 +22,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { validateUserSession } from '@/lib/users';
+import { denyUnlessSystem } from '@/lib/require-system';
 import { GlImportService } from '@/lib/services/gl-import-service';
 import { GlAlarmImportService } from '@/lib/services/gl-alarm-import-service';
 
@@ -58,10 +58,8 @@ function buildDateRange(from: Date, to: Date): Date[] {
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
     // ── Autenticação ──────────────────────────────────────────────────────────
-    const { userId, error: sessionError } = await validateUserSession(req);
-    if (sessionError || !userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const denied = await denyUnlessSystem(req);
+    if (denied) return denied;
 
     // ── Parse body ────────────────────────────────────────────────────────────
     let body: RetroactiveBody;
@@ -221,10 +219,8 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
  */
 export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
-    const { userId, error: sessionError } = await validateUserSession(req);
-    if (sessionError || !userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const denied = await denyUnlessSystem(req);
+    if (denied) return denied;
 
     // Importar prisma aqui para evitar bundle issues
     const { default: prisma } = await import('@/lib/prisma');

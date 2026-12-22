@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { isSessionValid } from '@/lib/users';
-import { getUserContextsForActionOnEntity } from '@/lib/userContexts';
+import { meterScopeWhere, getAccessScope } from '@/lib/access-scope';
 import prisma from '@/lib/prisma';
 import * as XLSX from 'xlsx';
 
@@ -11,14 +11,14 @@ export async function POST(req: NextRequest): Promise<Response> {
         if (!validSession) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
         const userId = validSession.userId;
-        const contexts = await getUserContextsForActionOnEntity(userId, 'meter', 'read');
+        const contexts = await getAccessScope(userId);
         const hasPermission = contexts.system || contexts.companyIds.length > 0 || contexts.complexIds.length > 0;
         if (!hasPermission) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
 
         const body = await req.json();
         const { search = '', complexId = '', blockId = '', meterIds = [] } = body;
 
-        const where: any = { deletedAt: null };
+        const where: any = { deletedAt: null, AND: [await meterScopeWhere(contexts)] };
         if (search) {
             where.OR = [
                 { register: { contains: search, mode: 'insensitive' } },

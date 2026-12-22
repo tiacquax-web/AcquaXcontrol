@@ -11,7 +11,7 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { validateUserSession } from '@/lib/users';
+import { denyUnlessSystem } from '@/lib/require-system';
 import { S3Client, ListObjectsV2Command } from '@aws-sdk/client-s3';
 
 export const runtime = 'nodejs';
@@ -19,10 +19,8 @@ export const maxDuration = 30;
 
 export async function GET(req: NextRequest): Promise<NextResponse> {
   try {
-    const { userId, error: sessionError } = await validateUserSession(req);
-    if (sessionError || !userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    const denied = await denyUnlessSystem(req);
+    if (denied) return denied;
 
     const { default: prisma } = await import('@/lib/prisma');
 

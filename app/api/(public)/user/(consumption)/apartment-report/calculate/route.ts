@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server"
 import { isSessionValid } from "@/lib/users"
 import prisma from "@/lib/prisma"
+import { canSeeApartment, getAccessScope } from "@/lib/access-scope"
 
 export async function POST(req: NextRequest): Promise<Response> {
     try {
@@ -16,6 +17,10 @@ export async function POST(req: NextRequest): Promise<Response> {
             return NextResponse.json({ 
                 error: 'apartmentId e dealershipReadingId são obrigatórios' 
             }, { status: 400 })
+        }
+
+        if (!(await canSeeApartment(await getAccessScope(validSession.userId), apartmentId))) {
+            return NextResponse.json({ error: 'Sem permissão para esta unidade' }, { status: 403 })
         }
 
         // Get apartment data
@@ -45,6 +50,10 @@ export async function POST(req: NextRequest): Promise<Response> {
             return NextResponse.json({ 
                 error: 'Leitura de concessionária não encontrada' 
             }, { status: 404 })
+        }
+
+        if (dealershipReading.complexId !== (apartment.block?.complexId ?? apartment.complexId)) {
+            return NextResponse.json({ error: 'A conta não é do condomínio desta unidade' }, { status: 403 })
         }
 
         // Get total apartments in the complex for equal distribution

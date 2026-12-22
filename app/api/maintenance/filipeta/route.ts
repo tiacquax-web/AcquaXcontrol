@@ -1,16 +1,17 @@
 /**
  * app/api/maintenance/filipeta/route.ts
  *
- * Rota de manutenção (token) para CONFERIR o extrato individual (Filipeta) sem
+ * Rota de manutenção (equipe AcquaX ou CRON_SECRET) para CONFERIR o extrato individual (Filipeta) sem
  * enviar nada. Monta o mesmo payload usado pelo cron send-pending-emails e
  * devolve os números + o HTML renderizado.
  *
- * POST /api/maintenance/filipeta?token=...
+ * POST /api/maintenance/filipeta
  * { action: 'preview', complexName|complexId, month, year, utility, unit }
  */
 
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { denyUnlessSystem } from '@/lib/require-system';
 import { generateFilipetaEmail } from '@/lib/services/filipeta-email-template';
 import { buildFilipetaData, currentConsumptionOf, filipetaReportKey, previousMonthOf } from '@/lib/services/filipeta-context';
 import { getConsumptionAnalysis } from '@/lib/services/consumption-analysis';
@@ -18,13 +19,14 @@ import { getConsumptionAnalysis } from '@/lib/services/consumption-analysis';
 export const runtime = 'nodejs';
 export const maxDuration = 120;
 
-const TOKEN = 'acqua-control-mnt-2026-11-18';
 const NOT_DELETED = { OR: [{ deletedAt: null }, { deletedAt: { isSet: false } }] } as any;
 
 export async function POST(req: NextRequest): Promise<Response> {
   try {
-    const token = new URL(req.url).searchParams.get('token');
-    if (token !== TOKEN) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 });
+    const cronSecret = process.env.CRON_SECRET;
+    const cronAuthorized = !!cronSecret && req.headers.get('authorization') === `Bearer ${cronSecret}`;
+    const denied = cronAuthorized ? null : await denyUnlessSystem(req);
+    if (denied) return denied;
     const body = await req.json().catch(() => ({} as any));
     const action = String((body as any).action || 'preview');
 
