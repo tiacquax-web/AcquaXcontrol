@@ -26,6 +26,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUserContext } from "@/hooks/useUserContext";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { useMeterReport, MeterReportItem } from "@/hooks/useMeterReport";
+import { variosMedidores } from '@/lib/medidores-unidade';
 import { useDealershipReadings } from '@/hooks/useDealershipReadings';
 import { useComplexes } from '@/hooks/useComplexes';
 import { format, subMonths } from "date-fns";
@@ -137,7 +138,9 @@ function FilipetaMiniCard({ report }: { report: MeterReportItem }) {
             </div>
             <div className="px-2 py-1.5 text-center">
               <p className="text-muted-foreground text-[10px]">Leitura Atual</p>
-              <p className="font-semibold text-[11px]">{report.lastReading?.reading?.toFixed(3) ?? '—'} m³</p>
+              {variosMedidores(report)
+                ? <p className="font-semibold text-[11px]">{variosMedidores(report)!.length} medidores</p>
+                : <p className="font-semibold text-[11px]">{report.lastReading?.reading?.toFixed(3) ?? '—'} m³</p>}
             </div>
           </div>
         </div>
@@ -512,9 +515,15 @@ function MoradorDashboard({ router }: { router: ReturnType<typeof useRouter> }) 
                   </div>
                   <div className="hidden md:block">
                     <p className="text-xs text-muted-foreground">Leitura Final</p>
-                    <p className="text-base font-semibold mt-1">
-                      {userReport.lastReading?.reading?.toFixed(3) ?? '—'} {UTILITY_UNITS[selectedUtility]}
-                    </p>
+                    {variosMedidores(userReport)
+                      ? variosMedidores(userReport)!.map((m, i) => (
+                          <p key={i} className="text-xs mt-1">
+                            {m.nome ?? `Medidor ${i + 1}`}: <span className="font-semibold">{m.leituraAtual?.toFixed(3) ?? '—'}</span> {UTILITY_UNITS[selectedUtility]}
+                          </p>
+                        ))
+                      : <p className="text-base font-semibold mt-1">
+                          {userReport.lastReading?.reading?.toFixed(3) ?? '—'} {UTILITY_UNITS[selectedUtility]}
+                        </p>}
                   </div>
                   <div className="flex items-center justify-end">
                     <Link href={`/apartment-report/${userReport.id}`}>
