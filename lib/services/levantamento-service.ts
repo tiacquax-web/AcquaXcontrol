@@ -1,5 +1,6 @@
 import prisma from '@/lib/prisma';
 import type { UtilityKey } from '@/lib/utility-types';
+import { medidoresDosRelatorios } from '@/lib/services/medidores-relatorio';
 
 /**
  * Dados do Levantamento de Consumo para um condomínio e vários meses.
@@ -169,7 +170,7 @@ export async function gerarLevantamento({ complexId, meses, utilityType, apartme
         projection: {
           _id: 1, monthRef: 1, yearRef: 1, utilityType: 1, apartmentId: 1, lastReadingId: 1, dealershipReadingId: 1,
           consumption: 1, totalUnit: 1, partial: 1,
-          consumptionGasValue: 1, totalGasValue: 1, consumptionEnergyValue: 1, totalEnergyValue: 1,
+          consumptionGasValue: 1, totalGasValue: 1, consumptionEnergyValue: 1, totalEnergyValue: 1, medidores: 1,
         },
       },
     }).then(comoLista)),
@@ -233,6 +234,10 @@ export async function gerarLevantamento({ complexId, meses, utilityType, apartme
   const semLeitura = relatorios.filter(r => !temData(leituraPorId.get(r.lastReadingId)));
   const { doMes, maisRecente } = await medir('substitutas', buscarLeiturasSubstitutas(semLeitura));
 
+  const medidores = await medir('medidores', medidoresDosRelatorios(relatorios.map(r => ({
+    id: r._id, apartmentId: r.apartmentId, monthRef: r.monthRef, yearRef: r.yearRef, utilityType: r.utilityType, medidores: r.medidores,
+  }))));
+
   // ── 4. Montagem por mês ────────────────────────────────────────────────────
   const formatarConta = (c: Doc) => ({
     id: c._id as string,
@@ -274,6 +279,7 @@ export async function gerarLevantamento({ complexId, meses, utilityType, apartme
       totalEnergyValue: numero(r.totalEnergyValue),
       apartment: unidadePorId.get(r.apartmentId) ?? null,
       lastReading: leitura ? formatarLeitura(leitura) : null,
+      medidores: medidores.get(r._id) ?? null,
       history: anterior ? [{
         monthRef: anterior.monthRef,
         yearRef: anterior.yearRef,

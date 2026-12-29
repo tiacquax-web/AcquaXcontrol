@@ -19,7 +19,7 @@ import { toUtilityKey, utilityFromText, UTILITY_LABELS, type UtilityKey } from '
 
 const GUARDED: UtilityKey[] = ['hot_water', 'gas'];
 
-function isInactiveMeterStatus(status: string | null | undefined): boolean {
+export function isInactiveMeterStatus(status: string | null | undefined): boolean {
   const v = String(status ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   if (!v) return false;
   return /^(inativ|desativ|substitu|retirad|removid|baixad|inactive|disabled)/.test(v);

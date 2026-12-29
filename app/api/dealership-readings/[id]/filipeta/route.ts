@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
 import prisma from '@/lib/prisma';
+import { medidoresDosRelatorios } from '@/lib/services/medidores-relatorio';
 import { allowedApartmentIds, getAccessScope } from '@/lib/access-scope';
 import { apartmentIdsOfBlocks } from '@/lib/scope-ids';
 
@@ -129,6 +130,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         totalEnergyValue: true,
         apartmentId: true,
         lastReadingId: true,
+        utilityType: true,
+        medidores: true,
         apartment: {
           select: {
             id: true,
@@ -301,6 +304,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       }
     }
 
+    const medidores = await medidoresDosRelatorios(
+      currentReports.map(r => ({ ...r, utilityType: r.utilityType ?? dealershipReading.type })),
+    );
+
     const enrichedReports = currentReports.map(currentReport => {
       const history = historicalReportsByApartment[currentReport.apartmentId] || [];
       // Sort history descending by date to easily find previous months
@@ -318,6 +325,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return {
         ...currentReport,
         lastReading: effectiveLastReading,
+        medidores: medidores.get(currentReport.id) ?? null,
         history: history, // Attach all found historical reports
       };
     });

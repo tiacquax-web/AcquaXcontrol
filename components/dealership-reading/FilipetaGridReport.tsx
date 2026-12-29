@@ -6,6 +6,7 @@ import { Info } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
 import { ApartmentWithConsumptionReport, EnrichedApartmentReport } from '@/types/apartment';
+import { leituraAnteriorDaUnidade, variosMedidores, type MedidorDaUnidade } from '@/lib/medidores-unidade';
 import { sanitizeImageUrl, getUtilityConsumption, getUtilityTotalValue } from '@/lib/utils';
 
 
@@ -78,6 +79,8 @@ interface FilipetaGridReportProps {
 
 const FilipetaGridReport = React.memo<FilipetaGridReportProps>(({ report, dealershipReading, description }) => {
   const { apartment, lastReading, history } = report;
+  const comMedidores = report as { medidores?: MedidorDaUnidade[] | null };
+  const medidores = variosMedidores(comMedidores);
   const complex = apartment?.block?.complex as any;
   const company = complex?.company as any;
   const block = apartment?.block as any;
@@ -234,7 +237,14 @@ const FilipetaGridReport = React.memo<FilipetaGridReportProps>(({ report, dealer
           
           {/* Left: Meter Photo + Aviso */}
           <div className="flex flex-col">
-            <MeterPhoto urlCover={lastReading?.urlCover ?? null} />
+            {medidores
+              ? medidores.map((m, i) => (
+                  <div key={i}>
+                    <MeterPhoto urlCover={m.urlCover} />
+                    <p className="border-r-2 border-black text-center text-[10px] font-bold leading-tight">{m.nome ?? `Medidor ${i + 1}`}</p>
+                  </div>
+                ))
+              : <MeterPhoto urlCover={lastReading?.urlCover ?? null} />}
             <div className="flex items-start gap-1 px-1 py-1 bg-gray-50 print:hidden">
               <Info className="w-2.5 h-2.5 text-gray-400 shrink-0 mt-0.5" />
               <p className="text-[8px] leading-tight text-gray-500">
@@ -312,9 +322,24 @@ const FilipetaGridReport = React.memo<FilipetaGridReportProps>(({ report, dealer
                   </tr>
                 </thead>
                 <tbody>
+                  {medidores?.map((m, i) => (
+                    <tr key={i} className="border-b border-black">
+                      <td className="border-r border-black py-0.5 px-1 text-xs">{m.leituraAnterior?.toFixed(3) ?? 'ref. pend.'}</td>
+                      <td className="border-r border-black py-0.5 px-1 text-xs">{m.leituraAtual?.toFixed(3) ?? 'ref. pend.'}</td>
+                      <td className="border-r border-black py-0.5 px-1 text-center text-xs">{m.consumo?.toFixed(6) ?? 'ref. pend.'}</td>
+                      <td colSpan={2} className="border-r border-black py-0.5 px-1 text-center text-xs">{m.nome ?? `Medidor ${i + 1}`}{m.informativo ? ' (só informativo)' : ''}</td>
+                      <td className="py-0.5 px-1 text-center text-xs">{m.total != null && !m.informativo ? m.total.toFixed(2) : '—'}</td>
+                    </tr>
+                  ))}
                   <tr>
-                    <td className="border-r border-black py-0.5 px-1 text-xs">{prevReport1?.lastReading?.reading?.toFixed(3) ?? 'ref. pend.'}</td>
-                    <td className="border-r border-black py-0.5 px-1 text-xs">{lastReading?.reading?.toFixed(3) ?? 'ref. pend.'}</td>
+                    {medidores ? (
+                      <td colSpan={2} className="border-r border-black py-0.5 px-1 text-xs font-bold">TOTAL ({medidores.length} medidores)</td>
+                    ) : (
+                      <>
+                        <td className="border-r border-black py-0.5 px-1 text-xs">{leituraAnteriorDaUnidade(comMedidores)?.toFixed(3) ?? prevReport1?.lastReading?.reading?.toFixed(3) ?? 'ref. pend.'}</td>
+                        <td className="border-r border-black py-0.5 px-1 text-xs">{lastReading?.reading?.toFixed(3) ?? 'ref. pend.'}</td>
+                      </>
+                    )}
                     <td className="border-r border-black py-0.5 px-1 text-center text-xs">{displayConsumption?.toFixed(6) ?? 'ref. pend.'}</td>
                     <td className="border-r border-black py-0.5 px-1 text-center text-xs leading-tight">{periodStartFormatted}<br/>a<br/>{periodEndFormatted}</td>
                     <td className="border-r border-black py-0.5 px-1 text-center text-xs">{nextReadingDateFormatted}</td>

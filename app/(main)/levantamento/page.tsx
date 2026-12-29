@@ -27,6 +27,8 @@ import { useRolePreview } from '@/contexts/RolePreviewContext';
 import { MeterReportItem } from '@/hooks/useMeterReport';
 import { sanitizeImageUrl, getUtilityConsumption, getUtilityTotalValue } from '@/lib/utils';
 import { photoThumbUrl } from '@/lib/photo-url';
+import MedidoresCarrossel from '@/components/MedidoresCarrossel';
+import { leituraAnteriorDaUnidade, variosMedidores, type MedidorDaUnidade } from '@/lib/medidores-unidade';
 import { UTILITY_ACCENTS, type UtilityAccent } from '@/lib/utility-colors';
 import { UTILITY_KEYS, UTILITY_LABELS, UTILITY_UNITS, UTILITY_VALUE_LABELS, isUtilityKey, type UtilityKey } from '@/lib/utility-types';
 
@@ -242,8 +244,10 @@ function MeterPhoto({ url, alt, monthLabel }: { url: string; alt?: string; month
 // Exibe foto em tamanho grande com todos os dados abaixo
 function MeterPhotoCard({
   photoUrl, label, currReading, prevReading, consumption, totalUnit, partial, waterSewage,
-  periodStart, periodEnd, nextReadingDate, unit = 'm³', tarifa, valueLabel, accent,
+  periodStart, periodEnd, nextReadingDate, unit = 'm³', tarifa, valueLabel, accent, medidores,
 }: {
+  /** Mais de um medidor do tipo na unidade: o card mostra o total e cada um ao arrastar. */
+  medidores?: MedidorDaUnidade[] | null;
   photoUrl: string | null;
   label: string;
   currReading: number | null;
@@ -262,7 +266,7 @@ function MeterPhotoCard({
   /** Paleta do tipo selecionado (água = azul, gás = laranja, energia = verde) */
   accent: typeof UTILITY_OPTIONS[UtilityType];
 }) {
-  const [open, setOpen] = useState(false);
+  const [fotoAberta, setFotoAberta] = useState<string | null>(null);
 
   return (
     <div className="morador-meter-card bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm flex flex-col">
@@ -280,7 +284,10 @@ function MeterPhotoCard({
         </span>
       </div>
 
-      {/* FOTO — grande, sem corte */}
+      {medidores ? (
+        <MedidoresCarrossel medidores={medidores} consumoTotal={consumption} unit={unit} accent={accent} onAmpliar={setFotoAberta} />
+      ) : (
+      /* FOTO — grande, sem corte */
       <div className="relative bg-black flex items-center justify-center" style={{ minHeight: '220px' }}>
         {photoUrl ? (
           <>
@@ -293,7 +300,7 @@ function MeterPhotoCard({
               style={{ maxHeight: '280px', minHeight: '220px' }}
             />
             <button
-              onClick={() => setOpen(true)}
+              onClick={() => setFotoAberta(photoUrl)}
               className="morador-zoom-btn absolute bottom-2 right-2 bg-black/60 hover:bg-black/80 text-white rounded-full p-1.5 transition-all print:hidden"
               title="Ampliar foto"
             >
@@ -307,9 +314,11 @@ function MeterPhotoCard({
           </div>
         )}
       </div>
+      )}
 
       {/* Dados de leitura */}
-      <div className="p-3 flex flex-col gap-2 text-xs">
+      <div className={`p-3 flex flex-col gap-2 text-xs ${medidores ? 'pt-0' : ''}`}>
+        {!medidores && (<>
         {/* Leituras */}
         <div className="grid grid-cols-2 gap-2">
           <div className="bg-gray-50 rounded-lg p-2 text-center">
@@ -329,6 +338,7 @@ function MeterPhotoCard({
           <div className={`${accent.softIcon} text-[10px] uppercase tracking-wide mb-0.5`}>Consumo do Período</div>
           <div className={`font-bold ${accent.mid} text-lg`}>{fmt(consumption)} <span className="text-sm font-normal">{unit}</span></div>
         </div>
+        </>)}
 
         {/* Período e próxima leitura */}
         <div className="border-t border-gray-100 pt-2 grid grid-cols-1 gap-1 text-[10px]">
@@ -368,21 +378,21 @@ function MeterPhotoCard({
       </div>
 
       {/* Modal de zoom (apenas tela) */}
-      {open && photoUrl && (
+      {fotoAberta && (
         <div
           className="levantamento-photo-modal fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4 print:hidden"
-          onClick={() => setOpen(false)}
+          onClick={() => setFotoAberta(null)}
         >
           <p className="absolute top-4 left-4 text-white/60 text-xs">Toque para fechar</p>
           <button
             className="absolute top-4 right-4 text-white bg-white/20 hover:bg-white/30 rounded-full p-2 transition-colors"
-            onClick={() => setOpen(false)}
+            onClick={() => setFotoAberta(null)}
           >
             <X className="w-5 h-5" />
           </button>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={photoUrl}
+            src={fotoAberta}
             alt={`Medidor ${label}`}
             className="max-w-full max-h-[80vh] rounded-xl object-contain shadow-2xl"
             onClick={e => e.stopPropagation()}
@@ -638,6 +648,8 @@ export default function LevantamentoPage() {
       periodEnd: string | null;
       nextReadingDate: string | null;
       photoUrl: string | null;
+      /** Preenchido só quando a unidade tem mais de um medidor do tipo */
+      medidores: MedidorDaUnidade[] | null;
       /** Tarifa da conta do condomínio naquele mês (pode ter várias, separadas por "/") */
       tarifa: string | null;
     }>;
@@ -658,7 +670,7 @@ export default function LevantamentoPage() {
             apartmentId: aptId,
             aptName: item.apartment?.name ?? '',
             blockName: item.apartment?.block?.name ?? '',
-            months: monthsData.map(m2 => ({ label: m2.label, consumption: null, totalUnit: null, partial: null, waterSewage: null, prevReading: null, currReading: null, periodStart: null, periodEnd: null, nextReadingDate: null, photoUrl: null, tarifa: (m2.dealershipReading?.coeficiente || '').trim() || null })),
+            months: monthsData.map(m2 => ({ label: m2.label, consumption: null, totalUnit: null, partial: null, waterSewage: null, prevReading: null, currReading: null, periodStart: null, periodEnd: null, nextReadingDate: null, photoUrl: null, medidores: null, tarifa: (m2.dealershipReading?.coeficiente || '').trim() || null })),
             avgConsumption: 0,
             maxConsumption: 0,
             minConsumption: 0,
@@ -681,7 +693,8 @@ export default function LevantamentoPage() {
             totalUnit: itemTotalValue,
             partial: item.partial,
             waterSewage: ws,
-            prevReading: item.history?.[0]?.lastReading?.reading ?? null,
+            prevReading: leituraAnteriorDaUnidade(item),
+            medidores: variosMedidores(item),
             currReading: item.lastReading?.reading ?? null,
             ...(deriveReadingSchedule(item, md.dealershipReading, md.month, md.year) as any),
             photoUrl: item.lastReading?.urlCover ? sanitizeImageUrl(item.lastReading.urlCover) : null,
@@ -1079,6 +1092,8 @@ export default function LevantamentoPage() {
                   periodEnd={m.periodEnd}
                   nextReadingDate={m.nextReadingDate}
                   unit={utilityConfig.unit}
+                  tarifa={m.tarifa}
+                  medidores={m.medidores}
                   valueLabel={UTILITY_VALUE_LABELS[selectedUtility]}
                   accent={utilityConfig}
                 />
@@ -1238,6 +1253,7 @@ export default function LevantamentoPage() {
                       nextReadingDate={m.nextReadingDate}
                       unit={utilityConfig.unit}
                       tarifa={m.tarifa}
+                      medidores={m.medidores}
                       valueLabel={UTILITY_VALUE_LABELS[selectedUtility]}
                       accent={utilityConfig}
                     />
@@ -1341,7 +1357,13 @@ export default function LevantamentoPage() {
                                       <td className="pr-3 py-2 text-gray-500 whitespace-nowrap align-top">Foto</td>
                                       {row.months.map((m, mi) => (
                                         <td key={mi} className="px-3 py-2 text-center align-top">
-                                          {m.photoUrl
+                                          {m.medidores
+                                            ? <div className="flex flex-wrap justify-center gap-2">
+                                                {m.medidores.map((md, i) => md.urlCover
+                                                  ? <MeterPhoto key={i} url={sanitizeImageUrl(md.urlCover)} alt={`Medidor ${md.nome ?? i + 1}`} monthLabel={md.nome ?? `Medidor ${i + 1}`} />
+                                                  : null)}
+                                              </div>
+                                            : m.photoUrl
                                             ? <div className="flex justify-center">
                                                 <MeterPhoto url={m.photoUrl} alt={`Medidor ${m.label}`} monthLabel={m.label} />
                                               </div>
@@ -1353,14 +1375,18 @@ export default function LevantamentoPage() {
                                     <tr>
                                       <td className="pr-3 py-1.5 text-gray-500 whitespace-nowrap">Leit. Anterior</td>
                                       {row.months.map((m, mi) => (
-                                        <td key={mi} className="px-3 py-1.5 text-center text-gray-700">{fmt(m.prevReading)} {utilityConfig.unit}</td>
+                                        <td key={mi} className="px-3 py-1.5 text-center text-gray-700">{m.medidores
+                                          ? m.medidores.map((md, i) => <div key={i} className="whitespace-nowrap">{md.nome}: {fmt(md.leituraAnterior)}</div>)
+                                          : <>{fmt(m.prevReading)} {utilityConfig.unit}</>}</td>
                                       ))}
                                     </tr>
                                     {/* Leitura atual */}
                                     <tr>
                                       <td className="pr-3 py-1.5 text-gray-500 whitespace-nowrap">Leit. Atual</td>
                                       {row.months.map((m, mi) => (
-                                        <td key={mi} className="px-3 py-1.5 text-center font-semibold text-blue-700">{fmt(m.currReading)} {utilityConfig.unit}</td>
+                                        <td key={mi} className="px-3 py-1.5 text-center font-semibold text-blue-700">{m.medidores
+                                          ? m.medidores.map((md, i) => <div key={i} className="whitespace-nowrap">{md.nome}: {fmt(md.leituraAtual)}</div>)
+                                          : <>{fmt(m.currReading)} {utilityConfig.unit}</>}</td>
                                       ))}
                                     </tr>
                                     {/* Período de leitura */}
