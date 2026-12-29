@@ -915,6 +915,9 @@ model ApartmentConsumptionReport {
   // Referências de leituras
   readings            String?        // LEGADO - Não usar: Um array de ids de leituras (collection Readings) utilizadas para gerar o relatório, em JSON
   lastReadingId         String?        // ID da última leitura utilizada para gerar o relatório
+  // Medidores do tipo nesta unidade, gravados pelo Field ao publicar a OS (29/12/2026).
+  // Os valores do relatório são a soma deles. Formato: lib/relatorioDaUnidade.ts (Field).
+  medidores             Json?
   lastReading           Reading?      @relation(fields: [lastReadingId], references: [id]) // Relacionamento com Reading
 
   // Concessionária

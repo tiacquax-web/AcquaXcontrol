@@ -8,6 +8,8 @@ import { MeterReportItem } from '@/hooks/useMeterReport';
 import { sanitizeImageUrl, getUtilityConsumption, getUtilityTotalValue } from '@/lib/utils';
 import { utilityAccent, type UtilityAccent } from '@/lib/utility-colors';
 import { UTILITY_VALUE_LABELS, toUtilityKey } from '@/lib/utility-types';
+import MedidoresCarrossel from '@/components/MedidoresCarrossel';
+import { leituraAnteriorDaUnidade, variosMedidores } from '@/lib/medidores-unidade';
 import { Badge } from '@/components/ui/badge';
 import { Droplets, Calendar, Building2, DoorClosed, ZoomIn, X, Printer, Info, Tag } from 'lucide-react';
 
@@ -107,7 +109,8 @@ const PhotoModal: React.FC<PhotoModalProps> = ({ url, onClose }) => {
 
 // ─── Componente principal ──────────────────────────────────────────────────────
 const MeterReportCard: React.FC<MeterReportCardProps> = ({ report, showAddress = true }) => {
-  const [photoModalOpen, setPhotoModalOpen] = useState(false);
+  const [fotoAberta, setFotoAberta] = useState<string | null>(null);
+  const medidores = variosMedidores(report);
 
   const { apartment, lastReading, history, dealershipReading } = report;
   const complex = apartment?.block?.complex as any;
@@ -194,9 +197,9 @@ const MeterReportCard: React.FC<MeterReportCardProps> = ({ report, showAddress =
   return (
     <>
       {/* ── Modal de foto expandida ─────────────────────────────────────────── */}
-      {photoModalOpen && photoUrl && (
+      {fotoAberta && (
         <div className="meter-photo-modal">
-          <PhotoModal url={photoUrl} onClose={() => setPhotoModalOpen(false)} />
+          <PhotoModal url={fotoAberta} onClose={() => setFotoAberta(null)} />
         </div>
       )}
 
@@ -234,9 +237,12 @@ const MeterReportCard: React.FC<MeterReportCardProps> = ({ report, showAddress =
 
         {/* ── Foto do medidor — TOPO no mobile, destaque total ────────────────── */}
         {/* A foto vem ANTES de tudo no mobile para aparecer sem scroll */}
+        {medidores ? (
+          <MedidoresCarrossel medidores={medidores} consumoTotal={displayConsumption} unit={displayConsumptionUnit} accent={accent} onAmpliar={setFotoAberta} />
+        ) : (
         <div
           className={`meter-report-photo-area w-full relative bg-black ${photoUrl ? 'cursor-pointer group' : ''}`}
-          onClick={photoUrl ? () => setPhotoModalOpen(true) : undefined}
+          onClick={photoUrl ? () => setFotoAberta(photoUrl) : undefined}
           role={photoUrl ? 'button' : undefined}
           aria-label={photoUrl ? 'Ampliar foto do medidor' : undefined}
         >
@@ -308,16 +314,18 @@ const MeterReportCard: React.FC<MeterReportCardProps> = ({ report, showAddress =
             </div>
           )}
         </div>
+        )}
 
         {/* ── Dados da leitura ────────────────────────────────────────────────── */}
         <div className="flex flex-col divide-y divide-gray-100">
 
           {/* Leitura Ant. / Atual / Consumo */}
+          {!medidores && (
           <div className="grid grid-cols-3 text-center divide-x divide-gray-100">
             <div className="px-2 py-3">
               <p className="text-gray-400 text-[11px] font-medium mb-1 leading-tight">Leitura Ant.</p>
               <p className="font-bold text-gray-800 text-sm leading-tight">
-                {prevReport1?.lastReading?.reading?.toFixed(3) ?? '—'}
+                {leituraAnteriorDaUnidade(report)?.toFixed(3) ?? '—'}
               </p>
               <p className="text-gray-400 text-[10px]">m³</p>
             </div>
@@ -336,6 +344,7 @@ const MeterReportCard: React.FC<MeterReportCardProps> = ({ report, showAddress =
               <p className={`${accent.softText} text-[10px]`}>{displayConsumptionUnit}</p>
             </div>
           </div>
+          )}
 
           {/* Período de Consumo / Próxima Leitura */}
           <div className="grid grid-cols-2 divide-x divide-gray-100">

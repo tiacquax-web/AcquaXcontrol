@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { validateUserSession } from '@/lib/users';
 import { allowedApartmentIds, canSeeApartment, getAccessScope, reportScopeWhere } from '@/lib/access-scope';
 import prisma from '@/lib/prisma';
+import { medidoresDosRelatorios } from '@/lib/services/medidores-relatorio';
 
 function getPreviousMonths(year: number, month: number, count: number) {
   const date = new Date(year, month - 1, 1);
@@ -132,6 +133,7 @@ export async function GET(req: NextRequest): Promise<Response> {
         complexId: true,
         dealershipReadingId: true,
         utilityType: true,
+        medidores: true,
         apartment: {
           select: {
             id: true,
@@ -259,7 +261,9 @@ export async function GET(req: NextRequest): Promise<Response> {
       },
     });
 
-    const [dealershipReadings, historicalReports] = await Promise.all([dealershipReadingsPromise, historicalReportsPromise]);
+    const [dealershipReadings, historicalReports, medidores] = await Promise.all([
+      dealershipReadingsPromise, historicalReportsPromise, medidoresDosRelatorios(currentReports),
+    ]);
 
     // Index dealership readings by id for quick lookup
     const drById: Record<string, any> = {};
@@ -443,6 +447,7 @@ export async function GET(req: NextRequest): Promise<Response> {
       return {
         ...r,
         lastReading,
+        medidores: medidores.get(r.id) ?? null,
         history: historicalByApartment[r.apartmentId] || [],
         dealershipReading: resolveDealershipReading(r),
       };

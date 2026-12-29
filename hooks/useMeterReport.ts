@@ -6,6 +6,8 @@ import { useRolePreview } from '@/contexts/RolePreviewContext';
 
 const NEXT_PUBLIC_API_URL = '/api';
 
+import type { MedidorDaUnidade } from '@/lib/medidores-unidade';
+
 export interface MeterReportItem {
   id: string;
   monthRef: string;
@@ -23,6 +25,8 @@ export interface MeterReportItem {
   utilityType?: string | null;
   apartmentId: string;
   dealershipReadingId: string | null;
+  /** Medidores do tipo na unidade (lib/services/medidores-relatorio.ts). */
+  medidores?: MedidorDaUnidade[] | null;
   apartment: {
     id: string;
     name: string;
