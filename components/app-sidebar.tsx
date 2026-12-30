@@ -392,7 +392,7 @@ export function AppSidebar() {
                       .filter(
                         (item) =>
                           item.group === group &&
-                          hasAnyPermission(item.url, (item as any).requiresCreate, (item as any).requiresGL, undefined, (item as any).requiresSystem)
+                          hasAnyPermission(item.url, (item as any).requiresCreate, (item as any).requiresGL, (item as any).requiresPhotoAdmin, (item as any).requiresSystem)
                       )
                       .map((item) => (
                         <SidebarMenuItem key={item.title}>

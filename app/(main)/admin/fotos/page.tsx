@@ -23,6 +23,7 @@ interface UploadResult {
   file: string;
   ok: boolean;
   url?: string;
+  complex?: string;
   block?: string;
   unit?: string;
   register?: string;
@@ -257,7 +258,7 @@ export default function AdminPhotosPage() {
                 <div className="flex-1 min-w-0">
                   <div className="font-medium truncate">
                     {r.file}
-                    {r.unit ? ` → ${r.block}/${r.unit}` : ''}
+                    {r.unit ? ` → ${r.complex ? `${r.complex} · ` : ''}${r.block}/${r.unit}` : ''}
                     {r.register ? ` (${r.register})` : ''}
                   </div>
                   {r.error && <div className="text-red-600">{r.error}</div>}

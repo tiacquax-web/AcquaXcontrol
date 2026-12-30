@@ -181,6 +181,7 @@ interface UploadResult {
   file: string;
   ok: boolean;
   url?: string;
+  complex?: string;
   block?: string;
   unit?: string;
   register?: string;
@@ -249,6 +250,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           continue;
         }
 
+        result.complex = complex.socialName;
         result.block = unit.blockName;
         result.unit = unit.name;
         result.register = unit.registers[0];
@@ -274,7 +276,9 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
           .jpeg({ quality: 82, mozjpeg: true })
           .toBuffer();
 
-        const url = await putPhoto(key, processed, 'image/jpeg');
+        // O arquivo mantém o mesmo caminho; o ?v= muda a cada envio para o navegador e
+        // o cache das miniaturas não continuarem mostrando a foto antiga.
+        const url = `${await putPhoto(key, processed, 'image/jpeg')}?v=${Date.now()}`;
         result.url = url;
 
         // 4) Grava o link na leitura do mes
