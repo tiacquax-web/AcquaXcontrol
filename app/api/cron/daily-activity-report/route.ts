@@ -29,11 +29,14 @@ import { sendEmail, isEmailConfigured } from '@/lib/services/email-service';
 import { montarResumo, montarHtml, textoPlano, dataBRT, inicioDoDiaBRT, DESTINATARIOS_PADRAO } from '@/lib/services/daily-activity-report';
 
 export const runtime = 'nodejs';
-export const maxDuration = 120;
+export const maxDuration = 300;
 export const dynamic = 'force-dynamic';
 
 /** Minutos depois da meia-noite (BRT) em que o resumo pode sair: 19h30. */
 const MINUTO_DE_ENVIO = 19 * 60 + 30;
+
+/** Até as 20h, seção com erro espera a próxima passagem; depois, sai incompleto com aviso. */
+const MINUTO_ACEITA_INCOMPLETO = 20 * 60;
 
 /** Quem já recebeu o resumo de hoje (sendEmail registra cada envio em EmailJob). */
 async function jaEnviados(assunto: string, inicio: Date): Promise<Set<string>> {
@@ -83,6 +86,9 @@ export async function GET(req: NextRequest): Promise<Response> {
     }
 
     const resumo = await montarResumo();
+    if (resumo.secoesComErro.length && agora.getTime() - inicio.getTime() < MINUTO_ACEITA_INCOMPLETO * 60_000) {
+      return NextResponse.json({ ok: false, incompleto: resumo.secoesComErro }, { status: 503 });
+    }
     const html = montarHtml(resumo);
     const text = textoPlano(resumo);
 
