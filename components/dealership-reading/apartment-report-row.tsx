@@ -110,6 +110,8 @@ export function ApartmentReportRow({
     const [readingValue, setReadingValue] = useState<number | ''>('')
     const [readingDate, setReadingDate] = useState<string>('')
     const [readingUrlCover, setReadingUrlCover] = useState<string>('')
+    // true quando a pessoa mexeu no campo da foto: só aí campo vazio significa "remover a foto"
+    const [photoEdited, setPhotoEdited] = useState<boolean>(false)
     const [readingDirty, setReadingDirty] = useState(false)
     const [readingModalOpen, setReadingModalOpen] = useState(false)
 
@@ -286,7 +288,7 @@ export function ApartmentReportRow({
                         readingId: report.lastReading?.id, // include for update existing reading
                         reading: typeof readingValue === 'number' ? readingValue : parseFloat(readingValue as any),
                         readAtDate: readingDate,
-                        urlCover: readingUrlCover || undefined,
+                        urlCover: readingUrlCover.trim() || (photoEdited ? null : undefined),
                         nextReadingDate: localReport.nextReadingDate || undefined,
                         isPreReading: localReport.isPreReading || false,
                         registerName: localReport.registerName || undefined,
@@ -423,6 +425,7 @@ export function ApartmentReportRow({
         setReadingValue(lr.reading ?? '')
         setReadingDate(normalizedReadAtDate)
         setReadingUrlCover(lr.urlCover || '')
+        setPhotoEdited(false)
         setLocalReport(prev => ({
             ...prev,
             nextReadingDate: prev.nextReadingDate || normalizedNext,
@@ -621,7 +624,7 @@ export function ApartmentReportRow({
                                             <Input
                                                 placeholder="URL"
                                                 value={readingUrlCover}
-                                                onChange={(e) => { setReadingUrlCover(e.target.value); setReadingDirty(true); }}
+                                                onChange={(e) => { setReadingUrlCover(e.target.value); setPhotoEdited(true); setReadingDirty(true); }}
                                                 className="pr-7"
                                             />
                                             {(report.lastReading || readingUrlCover) && (
@@ -723,7 +726,7 @@ export function ApartmentReportRow({
                     yearRef: report.yearRef,
                     nextReadingDate: localReport.nextReadingDate || report.lastReading?.nextReadingDate,
                     isPreReading: localReport.isPreReading ?? report.lastReading?.isPreReading,
-                    urlCover: readingUrlCover || report.lastReading?.urlCover,
+                    urlCover: readingUrlCover || (photoEdited ? null : report.lastReading?.urlCover),
                 }}
             />
         )}
