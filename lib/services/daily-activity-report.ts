@@ -47,36 +47,61 @@ const ROTULO_STATUS: Record<string, string> = {
   sent: 'enviado', pending: 'na fila', failed: 'falhou', skipped: 'ignorado', processing: 'processando',
 };
 
+/** Tempo máximo de cada consulta: uma seção lenta não pode derrubar o resumo inteiro. */
+const LIMITE_SECAO_MS = 30_000;
+
 export async function montarResumo() {
   const inicio = inicioDoDiaBRT();
 
+  // Uma seção que falha fica vazia e aparece como aviso no e-mail, em vez de
+  // impedir o envio do resumo.
+  const secoesComErro: { secao: string; erro: string }[] = [];
+  async function tentar<T>(secao: string, padrao: T, consulta: () => Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        consulta(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`demorou mais de ${LIMITE_SECAO_MS / 1000}s`)), LIMITE_SECAO_MS);
+        }),
+      ]);
+    } catch (e) {
+      const erro = (e instanceof Error ? e.message : String(e)).replace(/\s+/g, ' ').trim();
+      console.error(`[DailyActivityReport] seção "${secao}" falhou:`, erro);
+      secoesComErro.push({ secao, erro: erro.slice(-300) });
+      return padrao;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   // ── 1. Usuários ────────────────────────────────────────────────────────────
-  const usuariosCriados = await prisma.user.findMany({
+  const usuariosCriados = await tentar('Usuários criados', [], () => prisma.user.findMany({
     where: { createdAt: { gte: inicio } },
     select: { id: true, name: true, email: true, createdAt: true },
     orderBy: { createdAt: 'asc' },
     take: 200,
-  });
-  const usuariosAtualizados = await prisma.user.findMany({
+  }));
+  const usuariosAtualizados = await tentar('Usuários atualizados', [], () => prisma.user.findMany({
     where: { updatedAt: { gte: inicio }, createdAt: { lt: inicio } },
     select: { id: true, name: true, email: true, updatedAt: true, updatedByUserId: true },
     orderBy: { updatedAt: 'asc' },
     take: 300,
-  });
+  }));
 
   // ── 2. Condomínios ─────────────────────────────────────────────────────────
-  const condominiosCriados = await prisma.complex.findMany({
+  const condominiosCriados = await tentar('Condomínios criados', [], () => prisma.complex.findMany({
     where: { createdAt: { gte: inicio } },
     select: { id: true, socialName: true, createdAt: true },
     orderBy: { createdAt: 'asc' },
     take: 100,
-  });
-  const condominiosAtualizados = await prisma.complex.findMany({
+  }));
+  const condominiosAtualizados = await tentar('Condomínios atualizados', [], () => prisma.complex.findMany({
     where: { updatedAt: { gte: inicio }, createdAt: { lt: inicio } },
     select: { id: true, socialName: true, updatedAt: true, updatedByUserId: true },
     orderBy: { updatedAt: 'asc' },
     take: 100,
-  });
+  }));
 
   // Nomes de quem executou as alterações (usuários + condomínios)
   const autorIds = [
@@ -86,17 +111,17 @@ export async function montarResumo() {
     ]),
   ] as string[];
   const autores = autorIds.length
-    ? await prisma.user.findMany({ where: { id: { in: autorIds } }, select: { id: true, name: true, email: true } })
+    ? await tentar('Nomes dos responsáveis', [], () => prisma.user.findMany({ where: { id: { in: autorIds } }, select: { id: true, name: true, email: true } }))
     : [];
   const nomeAutor = new Map(autores.map((a) => [a.id, a.name || a.email]));
 
   // ── 3. E-mails ─────────────────────────────────────────────────────────────
-  const jobs = await prisma.emailJob.findMany({
+  const jobs = await tentar('E-mails', [], () => prisma.emailJob.findMany({
     where: { createdAt: { gte: inicio } },
     select: { id: true, status: true, category: true, origin: true, createdAt: true, sentAt: true, errorMessage: true, toEmail: true },
     orderBy: { createdAt: 'asc' },
     take: 2000,
-  });
+  }));
 
   const porCategoria = new Map<string, { total: number; sent: number; pending: number; failed: number; skipped: number }>();
   for (const j of jobs) {
@@ -113,36 +138,32 @@ export async function montarResumo() {
   const pendentes = jobs.filter((j) => j.status === 'pending').length;
 
   // ── 4. Relatórios de consumo gerados ──────────────────────────────────────
-  const relatorios = await prisma.apartmentConsumptionReport.groupBy({
+  const relatorios = await tentar('Relatórios de consumo', [], () => prisma.apartmentConsumptionReport.groupBy({
     by: ['complexId', 'monthRef', 'yearRef', 'utilityType', 'createdByUserId'],
     where: { createdAt: { gte: inicio } },
     _count: { _all: true },
     _min: { createdAt: true },
     _max: { createdAt: true },
-  });
+  }));
   const autoresRelatorio = [...new Set(relatorios.map((x: any) => x.createdByUserId).filter(Boolean))] as string[];
   if (autoresRelatorio.length) {
-    const us = await prisma.user.findMany({ where: { id: { in: autoresRelatorio } }, select: { id: true, name: true } });
+    const us = await tentar('Autores dos relatórios', [], () => prisma.user.findMany({ where: { id: { in: autoresRelatorio } }, select: { id: true, name: true } }));
     for (const u of us) if (!nomeAutor.has(u.id)) nomeAutor.set(u.id, u.name);
   }
   const complexosRelatorio = relatorios.length
-    ? await prisma.complex.findMany({
+    ? await tentar('Nomes dos condomínios', [], () => prisma.complex.findMany({
         where: { id: { in: [...new Set(relatorios.map((r) => r.complexId).filter(Boolean))] as string[] } },
         select: { id: true, socialName: true },
-      })
+      }))
     : [];
   const nomeComplexo = new Map(complexosRelatorio.map((c) => [c.id, c.socialName]));
 
   // ── 5. Produtividade do responsável pela atualização do sistema ──────────
-  let produtividade: AnaliseProdutividade | null = null;
-  try {
-    produtividade = await analisarProdutividade();
-  } catch (e: any) {
-    console.warn('[daily-report] análise de produtividade falhou:', e?.message);
-  }
+  const produtividade = await tentar<AnaliseProdutividade | null>('Produtividade', null, () => analisarProdutividade());
 
   return {
     inicio,
+    secoesComErro,
     produtividade,
     usuariosCriados,
     usuariosAtualizados,
@@ -355,6 +376,11 @@ export function montarHtml(r: Awaited<ReturnType<typeof montarResumo>>): string 
       <p style="margin:4px 0 0;font-size:13px;color:#64748b;">Tudo que foi cadastrado e alterado no AcquaXcontrol hoje.</p>
     </div>
 
+    ${r.secoesComErro.length ? `<div style="border-left:4px solid #dc2626;background:#fef2f2;padding:10px 14px;margin:0 0 18px;border-radius:4px;font-size:12px;color:#991b1b;">
+      <strong>Resumo incompleto: estas partes falharam e aparecem vazias abaixo.</strong>
+      <ul style="margin:4px 0 0;padding-left:18px;">${r.secoesComErro.map((x) => `<li>${esc(x.secao)}: ${esc(x.erro)}</li>`).join('')}</ul>
+    </div>` : ''}
+
     ${cards}
 
     ${secao('Usuários', `${r.usuariosCriados.length} criado(s) e ${r.usuariosAtualizados.length} atualizado(s)`, tabela(['Usuário', 'Ação', 'Hora', 'Responsável'], linhasUsuarios, 'Nenhum usuário criado ou alterado hoje.'), 'Cadastros de usuários criados ou alterados hoje.')}
@@ -379,6 +405,7 @@ export function montarHtml(r: Awaited<ReturnType<typeof montarResumo>>): string 
 export function textoPlano(r: Awaited<ReturnType<typeof montarResumo>>): string {
   const linhas = [
     `Resumo do dia — ${dataBRT(new Date())}`,
+    ...r.secoesComErro.map((x) => `! ${x.secao} indisponível: ${x.erro}`),
     '',
     `Usuários: ${r.usuariosCriados.length} criado(s), ${r.usuariosAtualizados.length} atualizado(s)`,
     ...r.usuariosCriados.map((u) => `  + ${u.name} <${u.email}> ${horaBRT(u.createdAt)}`),
