@@ -11,7 +11,7 @@ interface UnifiedReadingPayload {
   meterId?: string; // Optional – if not provided we'll try to auto-pick main meter
   reading?: number; // Leitura (m³)
   readAtDate?: string; // YYYY-MM-DD (data_leitura)
-  urlCover?: string; // Optional image URL (foto)
+  urlCover?: string | null; // URL da foto; null remove a foto, ausente mantém a atual
   nextReadingDate?: string; // prox_leitura (YYYY-MM-DD)
   isPreReading?: boolean; // pre_leitura
   registerName?: string; // chassi (manual override)
@@ -167,7 +167,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
                       isPreReading: payload.reading.isPreReading ?? undefined,
                       nextReadingDate: payload.reading.nextReadingDate || undefined,
                       registerName: payload.reading.registerName || undefined,
-                      urlCover: payload.reading.urlCover || undefined,
+                      urlCover: payload.reading.urlCover === null ? null : (payload.reading.urlCover || undefined),
                       updatedByUserId: userId,
                       updatedAt: new Date(),
                     }

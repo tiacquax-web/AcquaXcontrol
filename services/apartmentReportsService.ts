@@ -128,7 +128,7 @@ interface UnifiedReadingPayload {
     meterId?: string;
     reading?: number;
     readAtDate?: string; // YYYY-MM-DD (data_leitura)
-    urlCover?: string; // foto
+    urlCover?: string | null; // foto (null remove)
     nextReadingDate?: string; // prox_leitura
     isPreReading?: boolean; // pre_leitura
     registerName?: string; // chassi
