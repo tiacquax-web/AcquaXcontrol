@@ -13,8 +13,7 @@ export const TZ = 'America/Sao_Paulo';
 export const DESTINATARIOS_PADRAO = ['adm@acquaxdobrasil.com.br'];
 
 /** 00:00 de hoje no horário de Brasília, como instante UTC. */
-function inicioDoDiaBRT(): Date {
-  const agora = new Date();
+export function inicioDoDiaBRT(agora: Date = new Date()): Date {
   const partes = new Intl.DateTimeFormat('en-CA', {
     timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
   }).format(agora); // YYYY-MM-DD

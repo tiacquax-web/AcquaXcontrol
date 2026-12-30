@@ -2,7 +2,12 @@
  * app/api/cron/daily-activity-report/route.ts
  *
  * Resumo diário do que foi cadastrado/alterado no sistema, enviado por e-mail
- * todos os dias às 19h30 (BRT) — vercel.json: "30 22 * * *" (UTC).
+ * todos os dias às 19h30 (BRT).
+ *
+ * O cron passa a cada 15 min entre 19h e 23h45 (BRT) — vercel.json, em UTC.
+ * A primeira passagem a partir das 19h30 envia; as seguintes só tentam de novo
+ * se o resumo do dia ainda não foi entregue ao servidor de e-mail. A Vercel não
+ * repete cron que falhou, então uma única passagem perdia o resumo do dia.
  *
  * Seções:
  *   1. Usuários criados e atualizados no dia (com quem fez a alteração)
@@ -19,12 +24,25 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import prisma from '@/lib/prisma';
 import { sendEmail, isEmailConfigured } from '@/lib/services/email-service';
-import { montarResumo, montarHtml, textoPlano, dataBRT, DESTINATARIOS_PADRAO } from '@/lib/services/daily-activity-report';
+import { montarResumo, montarHtml, textoPlano, dataBRT, inicioDoDiaBRT, DESTINATARIOS_PADRAO } from '@/lib/services/daily-activity-report';
 
 export const runtime = 'nodejs';
 export const maxDuration = 120;
 export const dynamic = 'force-dynamic';
+
+/** Minutos depois da meia-noite (BRT) em que o resumo pode sair: 19h30. */
+const MINUTO_DE_ENVIO = 19 * 60 + 30;
+
+/** Quem já recebeu o resumo de hoje (sendEmail registra cada envio em EmailJob). */
+async function jaEnviados(assunto: string, inicio: Date): Promise<Set<string>> {
+  const envios = await prisma.emailJob.findMany({
+    where: { status: 'sent', createdAt: { gte: inicio }, subject: assunto },
+    select: { toEmail: true },
+  });
+  return new Set(envios.map((e) => e.toEmail));
+}
 
 async function autorizado(req: NextRequest): Promise<boolean> {
   const secret = process.env.CRON_SECRET;
@@ -45,26 +63,40 @@ export async function GET(req: NextRequest): Promise<Response> {
       return NextResponse.json({ error: 'SMTP não configurado' }, { status: 503 });
     }
 
-    const resumo = await montarResumo();
+    const agora = new Date();
+    const inicio = inicioDoDiaBRT(agora);
+    if (agora.getTime() - inicio.getTime() < MINUTO_DE_ENVIO * 60_000) {
+      return NextResponse.json({ ok: true, ignorado: 'antes das 19h30' });
+    }
+
     const destinatarios = (process.env.DAILY_REPORT_TO || '')
       .split(',')
       .map((e) => e.trim())
       .filter(Boolean);
     const para = destinatarios.length ? destinatarios : DESTINATARIOS_PADRAO;
 
+    const assunto = `Resumo do dia ${dataBRT(agora)} — AcquaXcontrol`;
+    const enviados = await jaEnviados(assunto, inicio);
+    const faltam = para.filter((to) => !enviados.has(to));
+    if (!faltam.length) {
+      return NextResponse.json({ ok: true, ignorado: 'resumo de hoje já enviado' });
+    }
+
+    const resumo = await montarResumo();
     const html = montarHtml(resumo);
     const text = textoPlano(resumo);
-    const assunto = `Resumo do dia ${dataBRT(new Date())} — AcquaXcontrol`;
 
     const envios = [];
-    for (const to of para) {
+    for (const to of faltam) {
       const r = await sendEmail({ to, subject: assunto, html, text });
       envios.push({ to, ...r });
+      if (r.success) console.log('[DailyActivityReport] enviado:', assunto);
+      else console.error('[DailyActivityReport] falhou, tenta de novo em 15 min:', r.error);
     }
 
     return NextResponse.json({
       ok: envios.every((e) => e.success),
-      destinatarios: para,
+      destinatarios: faltam,
       envios,
       resumo: {
         usuariosCriados: resumo.usuariosCriados.length,

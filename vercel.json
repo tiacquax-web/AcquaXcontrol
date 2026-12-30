@@ -33,7 +33,7 @@
     },
     {
       "path": "/api/cron/daily-activity-report",
-      "schedule": "30 22 * * *"
+      "schedule": "*/15 22,23,0,1,2 * * *"
     }
   ]
 }
