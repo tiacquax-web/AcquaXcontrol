@@ -47,6 +47,38 @@ const ROTULO_STATUS: Record<string, string> = {
   sent: 'enviado', pending: 'na fila', failed: 'falhou', skipped: 'ignorado', processing: 'processando',
 };
 
+interface RelatorioDoDia {
+  complexId: string | null;
+  monthRef: string;
+  yearRef: string;
+  utilityType: string | null;
+  createdByUserId: string | null;
+  createdAt: Date | null;
+}
+
+type GrupoRelatorios = Omit<RelatorioDoDia, 'createdAt'> & {
+  _count: { _all: number };
+  _min: { createdAt: Date | null };
+  _max: { createdAt: Date | null };
+};
+
+/** Junta os relatórios por condomínio, mês, utilidade e autor. */
+function agruparRelatorios(relatorios: RelatorioDoDia[]): GrupoRelatorios[] {
+  const grupos = new Map<string, GrupoRelatorios>();
+  for (const { createdAt, ...campos } of relatorios) {
+    const chave = JSON.stringify([campos.complexId, campos.monthRef, campos.yearRef, campos.utilityType, campos.createdByUserId]);
+    const g = grupos.get(chave);
+    if (!g) {
+      grupos.set(chave, { ...campos, _count: { _all: 1 }, _min: { createdAt }, _max: { createdAt } });
+      continue;
+    }
+    g._count._all++;
+    if (createdAt && (!g._min.createdAt || createdAt < g._min.createdAt)) g._min.createdAt = createdAt;
+    if (createdAt && (!g._max.createdAt || createdAt > g._max.createdAt)) g._max.createdAt = createdAt;
+  }
+  return [...grupos.values()];
+}
+
 /** Tempo máximo de cada consulta: uma seção lenta não pode derrubar o resumo inteiro. */
 const LIMITE_SECAO_MS = 30_000;
 
@@ -138,14 +170,15 @@ export async function montarResumo() {
   const pendentes = jobs.filter((j) => j.status === 'pending').length;
 
   // ── 4. Relatórios de consumo gerados ──────────────────────────────────────
-  const relatorios = await tentar('Relatórios de consumo', [], () => prisma.apartmentConsumptionReport.groupBy({
-    by: ['complexId', 'monthRef', 'yearRef', 'utilityType', 'createdByUserId'],
+  // Agrupado aqui, e não com groupBy: no MongoDB o groupBy do Prisma quebra
+  // ("called Option::unwrap() on a None value") quando algum relatório do dia
+  // está sem um dos campos do agrupamento.
+  const relatoriosDoDia = await tentar('Relatórios de consumo', [], () => prisma.apartmentConsumptionReport.findMany({
     where: { createdAt: { gte: inicio } },
-    _count: { _all: true },
-    _min: { createdAt: true },
-    _max: { createdAt: true },
+    select: { complexId: true, monthRef: true, yearRef: true, utilityType: true, createdByUserId: true, createdAt: true },
   }));
-  const autoresRelatorio = [...new Set(relatorios.map((x: any) => x.createdByUserId).filter(Boolean))] as string[];
+  const relatorios = agruparRelatorios(relatoriosDoDia);
+  const autoresRelatorio = [...new Set(relatorios.map((x) => x.createdByUserId).filter(Boolean))] as string[];
   if (autoresRelatorio.length) {
     const us = await tentar('Autores dos relatórios', [], () => prisma.user.findMany({ where: { id: { in: autoresRelatorio } }, select: { id: true, name: true } }));
     for (const u of us) if (!nomeAutor.has(u.id)) nomeAutor.set(u.id, u.name);
@@ -345,7 +378,7 @@ export function montarHtml(r: Awaited<ReturnType<typeof montarResumo>>): string 
   const linhasRelatorios = r.relatorios
     .sort((a, b) => nomeDoRelatorio(a.complexId).localeCompare(nomeDoRelatorio(b.complexId)))
     .map((x) =>
-      `<tr>${td(`<strong>${esc(nomeDoRelatorio(x.complexId) || '—')}</strong>`)}${td(`${esc(x.monthRef)}/${esc(x.yearRef)}`)}${td(esc(x.utilityType || '—'))}${td(String(x._count._all))}${td(faixaHora((x as any)._min?.createdAt, (x as any)._max?.createdAt))}${td(esc(((x as any).createdByUserId && r.nomeAutor.get((x as any).createdByUserId)) || 'não registrado'))}</tr>`);
+      `<tr>${td(`<strong>${esc(nomeDoRelatorio(x.complexId) || '—')}</strong>`)}${td(`${esc(x.monthRef)}/${esc(x.yearRef)}`)}${td(esc(x.utilityType || '—'))}${td(String(x._count._all))}${td(faixaHora(x._min.createdAt, x._max.createdAt))}${td(esc((x.createdByUserId && r.nomeAutor.get(x.createdByUserId)) || 'não registrado'))}</tr>`);
 
   const totalRelatorios = r.relatorios.reduce((s, x) => s + x._count._all, 0);
 

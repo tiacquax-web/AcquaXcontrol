@@ -78,9 +78,9 @@ export async function GET(req: NextRequest): Promise<Response> {
       .filter(Boolean);
     const para = destinatarios.length ? destinatarios : DESTINATARIOS_PADRAO;
 
-    const assunto = `Resumo do dia ${dataBRT(agora)} — AcquaXcontrol`;
+    const assunto = `Resumo do dia ${dataBRT(agora)} | AcquaXcontrol`;
     const enviados = await jaEnviados(assunto, inicio);
-    const faltam = para.filter((to) => !enviados.has(to));
+    let faltam = para.filter((to) => !enviados.has(to));
     if (!faltam.length) {
       return NextResponse.json({ ok: true, ignorado: 'resumo de hoje já enviado' });
     }
@@ -89,14 +89,25 @@ export async function GET(req: NextRequest): Promise<Response> {
     if (resumo.secoesComErro.length && agora.getTime() - inicio.getTime() < MINUTO_ACEITA_INCOMPLETO * 60_000) {
       return NextResponse.json({ ok: false, incompleto: resumo.secoesComErro }, { status: 503 });
     }
+    // O incompleto sai uma vez só, com outro assunto; se depois o resumo ficar
+    // completo, ele ainda é enviado.
+    const incompleto = resumo.secoesComErro.length > 0;
+    const assuntoEnvio = incompleto ? `${assunto} (incompleto)` : assunto;
+    if (incompleto) {
+      const avisados = await jaEnviados(assuntoEnvio, inicio);
+      faltam = faltam.filter((to) => !avisados.has(to));
+      if (!faltam.length) {
+        return NextResponse.json({ ok: false, incompleto: resumo.secoesComErro }, { status: 503 });
+      }
+    }
     const html = montarHtml(resumo);
     const text = textoPlano(resumo);
 
     const envios = [];
     for (const to of faltam) {
-      const r = await sendEmail({ to, subject: assunto, html, text });
+      const r = await sendEmail({ to, subject: assuntoEnvio, html, text });
       envios.push({ to, ...r });
-      if (r.success) console.log('[DailyActivityReport] enviado:', assunto);
+      if (r.success) console.log('[DailyActivityReport] enviado:', assuntoEnvio);
       else console.error('[DailyActivityReport] falhou, tenta de novo em 15 min:', r.error);
     }
 
